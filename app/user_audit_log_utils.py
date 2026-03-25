@@ -34,6 +34,8 @@ class UserAuditLogAction(Enum):
     CreateAlias = "create_alias"
     UpdateAlias = "update_alias"
     DeleteAlias = "delete_alias"
+    AddSenderBlacklist = "add_sender_blacklist"
+    DeleteSenderBlacklist = "delete_sender_blacklist"
 
     UserMarkedForDeletion = "user_marked_for_deletion"
     DeleteUser = "delete_user"
