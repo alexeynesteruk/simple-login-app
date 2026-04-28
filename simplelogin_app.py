@@ -402,6 +402,8 @@ def jinja2_filter(app):
             FACEBOOK_CLIENT_ID=config.FACEBOOK_CLIENT_ID,
             LANDING_PAGE_URL=config.LANDING_PAGE_URL,
             STATUS_PAGE_URL=config.STATUS_PAGE_URL,
+            LOGIN_FOOTER_LINK=config.LOGIN_FOOTER_LINK,
+            LOGIN_FOOTER_TEXT=config.LOGIN_FOOTER_TEXT,
             SUPPORT_EMAIL=config.SUPPORT_EMAIL,
             PGP_SIGNER=config.PGP_SIGNER,
             CANONICAL_URL=f"{config.URL}{request.path}",
