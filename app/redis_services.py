@@ -22,7 +22,7 @@ def redis_storage_options(redis_url: str) -> dict:
 
 def initialize_redis_services(app: flask.Flask, redis_url: str):
     options = redis_storage_options(redis_url)
-    if redis_url.startswith("redis://") or redis_url.startswith("rediss://"):
+    if redis_url.startswith(("redis://", "rediss://", "redis+unix://")):
         storage = limits.storage.RedisStorage(redis_url, **options)
         app.session_interface = RedisSessionStore(storage.storage, storage.storage, app)
         set_redis_concurrent_lock(storage)
