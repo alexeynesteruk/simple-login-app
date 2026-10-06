@@ -222,13 +222,22 @@ def check_single_custom_domain(custom_domain: CustomDomain):
         dns_client=get_network_dns_client(),
         partner_domains=config.PARTNER_DNS_CUSTOM_DOMAINS,
         partner_domains_validation_prefixes=config.PARTNER_CUSTOM_DOMAIN_VALIDATION_PREFIXES,
+        raise_on_dns_error=True,
     )
     expected_custom_domains = validator.get_expected_mx_records(custom_domain)
     mx_ok = is_mx_equivalent(mx_domains, expected_custom_domains)
     # read-only checks: unlike validate_dkim_records/validate_dmarc_records these
-    # never flip dkim_verified/dmarc_verified nor write audit log entries
-    dkim_ok = len(validator.check_dkim_records(custom_domain)) == 0
-    dmarc_ok = validator.check_dmarc_record(custom_domain)
+    # never flip dkim_verified/dmarc_verified nor write audit log entries.
+    # A DNS lookup failure (timeout, SERVFAIL...) must not count as a missing
+    # record either, so skip the domain entirely in that case.
+    try:
+        dkim_ok = len(validator.check_dkim_records(custom_domain)) == 0
+        dmarc_ok = validator.check_dmarc_record(custom_domain)
+    except DNSLookupError as e:
+        LOG.w(
+            f"Could not check DKIM/DMARC records for domain {custom_domain} of user {custom_domain.user}: {e}. Skipping"
+        )
+        return
 
     domain_dns_url = f"{config.URL}/dashboard/domains/{custom_domain.id}/dns"
     try:
