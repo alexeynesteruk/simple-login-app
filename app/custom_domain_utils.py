@@ -1,16 +1,25 @@
-import arrow
 import re
-
 from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
+
+import arrow
 
 from app.constants import JobType
 from app.db import Session
 from app.email_utils import get_email_domain_part
 from app.log import LOG
 from app.mailbox_email_match import has_verified_mailbox_on_domain
-from app.models import User, CustomDomain, SLDomain, Mailbox, Job, DomainMailbox, Alias
+from app.models import (
+    User,
+    CustomDomain,
+    SLDomain,
+    Mailbox,
+    Job,
+    DomainMailbox,
+    Alias,
+    BlockedDomain,
+)
 from app.user_audit_log_utils import emit_user_audit_log, UserAuditLogAction
 
 _ALLOWED_DOMAIN_REGEX = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
@@ -105,8 +114,6 @@ def can_domain_be_used(user: User, domain: str) -> Optional[CannotUseDomainReaso
         return CannotUseDomainReason.InvalidDomain
     elif _is_sl_domain_or_subdomain(domain):
         return CannotUseDomainReason.BuiltinDomain
-    elif CustomDomain.get_by(domain=domain):
-        return CannotUseDomainReason.DomainAlreadyUsed
     elif get_email_domain_part(user.email) == domain:
         return CannotUseDomainReason.DomainPartOfUserEmail
     elif has_verified_mailbox_on_domain(domain):
@@ -120,6 +127,36 @@ def has_reached_unverified_custom_domains_limit(user: User) -> bool:
         CustomDomain.filter_by(user_id=user.id, ownership_verified=False).count()
         >= MAX_UNVERIFIED_CUSTOM_DOMAINS
     )
+
+
+def can_custom_domain_be_used(
+    user: User, domain: str
+) -> Optional[CannotUseDomainReason]:
+    reason = can_domain_be_used(user, domain)
+
+    if reason is not None:
+        return reason
+
+    if CustomDomain.get_by(domain=domain):
+        return CannotUseDomainReason.DomainAlreadyUsed
+    else:
+        return None
+
+
+def can_blocked_domain_be_used(
+    user: User, domain: str
+) -> Optional[CannotUseDomainReason]:
+    reason = can_domain_be_used(user, domain)
+
+    if reason is not None:
+        return reason
+
+    if BlockedDomain.get_by(user_id=user.id, domain=domain):
+        return CannotUseDomainReason.DomainAlreadyUsed
+    else:
+        return None
+
+
 
 
 @dataclass
@@ -153,7 +190,7 @@ def check_custom_domain_creation(user: User, domain: str) -> CustomDomainCreatio
         check.error = "Only premium plan can add custom domain"
         return check
 
-    domain_forbidden_cause = can_domain_be_used(user, new_domain)
+    domain_forbidden_cause = can_custom_domain_be_used(user, new_domain)
     if domain_forbidden_cause:
         check.forbidden_cause = domain_forbidden_cause
         check.error = domain_forbidden_cause.message(new_domain)
