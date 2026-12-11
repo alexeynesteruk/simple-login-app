@@ -619,6 +619,16 @@ Below are pointers to different topics:
 - [Postfix TLS](docs/postfix-tls.md)
 - [Postfix - DNSBL with Spamhaus](docs/spamhaus-dqs.md)
 
+## Fork notes
+
+This is `alexeynesteruk/simple-login-app`, a public fork of
+`simple-login/app`. Beyond upstream it carries merged upstream PRs that were
+still open at sync time, fork-specific fixes, and two extra features
+(`DISABLE_TLDEXTRACT_FETCH`, `AWS_USE_IAM_ROLE`). CI on forks runs lint+test
+only (the Docker Hub build job is upstream-gated). Production deployment
+(backup → ARM64 build → migrate → recreate → verify runbook) is documented in
+[docs/fork-and-deployment.md](docs/fork-and-deployment.md).
+
 ## ❤️ Contributors
 
 Thanks go to these wonderful people:
