@@ -65,11 +65,11 @@ def options_v4():
         # keep only the domain name of hostname, ignore TLD and subdomain
         # for ex www.groupon.com -> groupon
         if DISABLE_TLDEXTRACT_FETCH:
-                # extract domain without fetching from the online database
-                extractor = tldextract.TLDExtract(suffix_list_urls=())
-                ext = extractor(hostname)
+            # extract domain without fetching from the online database
+            extractor = tldextract.TLDExtract(suffix_list_urls=())
+            ext = extractor(hostname)
         else:
-                ext = tldextract.extract(hostname)
+            ext = tldextract.extract(hostname)
         prefix_suggestion = ext.domain
         prefix_suggestion = convert_to_id(prefix_suggestion)
         ret["prefix_suggestion"] = prefix_suggestion
@@ -143,11 +143,11 @@ def options_v5():
         # keep only the domain name of hostname, ignore TLD and subdomain
         # for ex www.groupon.com -> groupon
         if DISABLE_TLDEXTRACT_FETCH:
-                # extract domain without fetching from the online database
-                extractor = tldextract.TLDExtract(suffix_list_urls=())
-                ext = extractor(hostname)
+            # extract domain without fetching from the online database
+            extractor = tldextract.TLDExtract(suffix_list_urls=())
+            ext = extractor(hostname)
         else:
-                ext = tldextract.extract(hostname)
+            ext = tldextract.extract(hostname)
         prefix_suggestion = ext.domain
         prefix_suggestion = convert_to_id(prefix_suggestion)
         ret["prefix_suggestion"] = prefix_suggestion
