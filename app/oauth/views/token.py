@@ -50,7 +50,7 @@ def token():
     elif auth_code.is_expired():
         AuthorizationCode.delete(auth_code.id)
         Session.commit()
-        LOG.d("delete expired authorization code:%s", auth_code)
+        LOG.d("delete expired authorization code:%s", auth_code.id)
         return jsonify(error="authorization code already expired"), 400
 
     if auth_code.client_id != client.id:
