@@ -26,9 +26,7 @@ def validate_sender_blacklist_pattern(pattern: str) -> str | None:
 
     # Keep the allowed character set intentionally small.
     if not _SENDER_BLACKLIST_ALLOWED_RE.fullmatch(pattern):
-        return (
-            "Invalid characters in pattern. Allowed: letters, digits, and []{}(),._-+*\\.^$@|?"
-        )
+        return "Invalid characters in pattern. Allowed: letters, digits, and []{}(),._-+*\\.^$@|?"
 
     try:
         re2.compile(pattern)
