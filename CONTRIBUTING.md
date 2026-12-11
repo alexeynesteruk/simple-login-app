@@ -80,7 +80,7 @@ You can also run tests using a local Postgres DB to speed things up. This can be
 - creating a database role for the current user by:
 
 ```bash
-sudo -u postgres createuser --superuser --createdb "$(whoami)"`
+sudo -u postgres createuser --superuser --createdb "$(whoami)"
 sudo -u postgres psql -c "ALTER ROLE $(whoami) WITH PASSWORD 'mypassword'";
 ```
 
