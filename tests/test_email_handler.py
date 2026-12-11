@@ -53,6 +53,17 @@ def test_should_ignore(flask_client):
 
 
 def test_global_sender_blacklist_blocks(flask_client):
+    # Patterns are cached in-process (300s TTL) and the cache is shared across
+    # tests running in the same process; clear it so the pattern created below
+    # is seen regardless of test order.
+    from app.sender_blacklist import (
+        _GLOBAL_PATTERNS_CACHE,
+        _USER_PATTERNS_CACHE,
+    )
+
+    _GLOBAL_PATTERNS_CACHE.clear()
+    _USER_PATTERNS_CACHE.clear()
+
     user = create_new_user()
     alias = Alias.create_new_random(user)
 
@@ -82,6 +93,14 @@ def test_global_sender_blacklist_blocks(flask_client):
 
 
 def test_global_sender_blacklist_not_applied_when_contact_exists(flask_client):
+    from app.sender_blacklist import (
+        _GLOBAL_PATTERNS_CACHE,
+        _USER_PATTERNS_CACHE,
+    )
+
+    _GLOBAL_PATTERNS_CACHE.clear()
+    _USER_PATTERNS_CACHE.clear()
+
     user = create_new_user()
     alias = Alias.create_new_random(user)
 
