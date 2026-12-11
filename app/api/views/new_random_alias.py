@@ -101,11 +101,15 @@ def new_random_alias():
                 scheme = AliasGeneratorEnum.word.value
             elif mode == "uuid":
                 scheme = AliasGeneratorEnum.uuid.value
+            elif mode == "random_string":
+                scheme = AliasGeneratorEnum.random_string.value
             else:
                 LOG.i(
-                    f"User {user} tried to create a random alias with invalid word or uuid"
+                    f"User {user} tried to create a random alias with invalid mode {mode}"
                 )
-                return jsonify(error=f"{mode} must be either word or uuid"), 400
+                return jsonify(
+                    error=f"{mode} must be either word, uuid or random_string"
+                ), 400
 
         alias = Alias.create_new_random(user=user, scheme=scheme, note=note)
         Session.commit()

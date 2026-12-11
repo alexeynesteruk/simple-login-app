@@ -155,6 +155,10 @@
                 Based
                 on {{ AliasGeneratorEnum.uuid.name.upper() }}
               </option>
+              <option value="{{ AliasGeneratorEnum.random_string.value }}" {% if current_user.alias_generator == AliasGeneratorEnum.random_string.value %}selected{% endif %}>
+                Based on
+                Random {{ AliasGeneratorEnum.random_string.name.capitalize().replace('_', ' ') }}
+              </option>
             </select>
             <button class="btn btn-outline-primary">Update</button>
           </form>

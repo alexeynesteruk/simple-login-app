@@ -223,6 +223,7 @@ class SenderFormatEnum(EnumE):
 class AliasGeneratorEnum(EnumE):
     word = 1  # aliases are generated based on random words
     uuid = 2  # aliases are generated based on uuid
+    random_string = 3  # short random string, e.g. abw7iyk2x@domain
 
 
 class AliasSuffixEnum(EnumE):
@@ -1614,6 +1615,9 @@ def generate_random_alias_email(
     if scheme == AliasGeneratorEnum.uuid.value:
         name = uuid.uuid4().hex if in_hex else uuid.uuid4().__str__()
         random_email = name + "@" + alias_domain
+    elif scheme == AliasGeneratorEnum.random_string.value:
+        # secrets-based (app.utils.random_string), 9 chars over [a-z0-9]
+        random_email = random_string(9) + "@" + alias_domain
     else:
         random_email = random_words(2, 3) + "@" + alias_domain
 
