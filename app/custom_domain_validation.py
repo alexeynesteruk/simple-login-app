@@ -189,13 +189,18 @@ class CustomDomainValidation:
         # we will remove the dkim_verified flag.
         # This is done in order to give users with the old dkim config (only one) to update their CNAMEs
         if custom_domain.dkim_verified:
-            # Check if at least the original dkim is there
-            if correct_records.get("dkim._domainkey") is not None:
-                # Original dkim record is there. Return the missing records (if any) and don't clear the flag
+            # Check if at least one expected dkim record is there.
+            # (Historically this only checked "dkim._domainkey"; with a
+            # configurable selector list any correct expected record keeps
+            # the flag, which preserves the grandfathering intent.)
+            if correct_records:
+                # At least one expected record is correct. Return the missing
+                # records (if any) and don't clear the flag
                 return invalid_records
 
-            # Original DKIM record is not there, which means the DKIM config is not finished. Proceed with the
-            # rest of the code path, returning the invalid records and clearing the flag
+            # No expected DKIM record is correct, which means the DKIM config
+            # is not finished. Proceed with the rest of the code path,
+            # returning the invalid records and clearing the flag
         custom_domain.dkim_verified = len(invalid_records) == 0
         if custom_domain.dkim_verified:
             emit_user_audit_log(
