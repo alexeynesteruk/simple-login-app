@@ -5,7 +5,6 @@ from typing import Optional
 
 import sqlalchemy.exc
 from arrow import Arrow
-from psycopg.errors import UniqueViolation
 from sqlalchemy import or_
 
 from app import config, metrics
@@ -149,7 +148,7 @@ def ensure_partner_user_exists_for_user(
             )
 
             Session.commit()
-        except (UniqueViolation, sqlalchemy.exc.IntegrityError):
+        except sqlalchemy.exc.IntegrityError:
             res = PartnerUser.get_by(
                 partner_id=partner.id, external_user_id=link_request.external_user_id
             )
@@ -214,7 +213,7 @@ class NewUserStrategy(ClientMergeStrategy):
                 user=new_user,
                 strategy=self.__class__.__name__,
             )
-        except (UniqueViolation, sqlalchemy.exc.IntegrityError) as e:
+        except sqlalchemy.exc.IntegrityError as e:
             Session.rollback()
             LOG.debug(f"Got the duplicate user error: {e}")
             return self.create_missing_link(canonical_email)
@@ -232,7 +231,7 @@ class NewUserStrategy(ClientMergeStrategy):
             )
             if not user:
                 raise RuntimeError(
-                    "Tried to create only partner on UniqueViolation but cannot find the user"
+                    "Tried to create only partner on unique violation but cannot find the user"
                 )
             partner_user = self.create_partner_user(user)
             Session.commit()

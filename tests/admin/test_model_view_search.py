@@ -21,25 +21,25 @@ def test_numeric_search_looks_up_the_id_directly():
     sql = _search_sql(UserAdmin, User, "12345")
     assert "users.id = " in sql
     # no full table scan on the text columns
-    assert "ILIKE" not in sql.upper()
+    assert " LIKE " not in sql.upper()
 
 
 def test_non_numeric_search_only_hits_the_text_columns():
     sql = _search_sql(UserAdmin, User, "bob@example.com")
-    assert "CAST(users.email AS VARCHAR) ILIKE" in sql
+    assert "CAST(users.email AS CHAR) LIKE" in sql
     assert "users.id = " not in sql
 
 
 def test_numeric_search_on_joined_id_looks_up_the_id_directly():
     sql = _search_sql(AliasAdmin, Alias, "12345")
     assert "alias.id = " in sql
-    assert "ILIKE" not in sql.upper()
+    assert " LIKE " not in sql.upper()
 
 
 def test_exact_match_prefix_still_looks_up_the_id_directly():
     sql = _search_sql(UserAdmin, User, "=12345")
     assert "users.id = " in sql
-    assert "ILIKE" not in sql.upper()
+    assert " LIKE " not in sql.upper()
 
 
 def test_search_terms_that_are_not_plain_integers_keep_the_text_search():
@@ -47,7 +47,7 @@ def test_search_terms_that_are_not_plain_integers_keep_the_text_search():
     # are not plain integers
     for term in ("^12345", "-12345", "1_2345"):
         sql = _search_sql(UserAdmin, User, term)
-        assert "CAST(users.email AS VARCHAR) ILIKE" in sql, term
+        assert "CAST(users.email AS CHAR) LIKE" in sql, term
         assert "users.id = " not in sql, term
 
 

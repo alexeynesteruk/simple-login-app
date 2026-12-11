@@ -153,10 +153,13 @@ def get_contact_infos(
     )
 
     if query:
+        # website_email intentionally uses utf8mb4_bin for PostgreSQL's
+        # case-sensitive unique semantics; search it case-insensitively by
+        # explicitly applying the default ai_ci collation to this predicate.
         q = q.filter(
             or_(
-                Contact.website_email.ilike(f"%{query}%"),
-                Contact.name.ilike(f"%{query}%"),
+                Contact.website_email.collate("utf8mb4_0900_ai_ci").like(f"%{query}%"),
+                Contact.name.like(f"%{query}%"),
             )
         )
 

@@ -31,7 +31,7 @@ jobs:
       - name: Install OS dependencies
         run: |
           sudo apt update
-          sudo apt install -y libre2-dev libpq-dev
+          sudo apt install -y libre2-dev
 
       - name: Install dependencies
         if: steps.setup-uv.outputs.cache-hit != 'true'
@@ -47,31 +47,25 @@ jobs:
     # Tags only need the build job
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-    # service containers to run with `postgres-job`
+    # service containers to run with `mysql-job`
     services:
       # label used to access the service container
-      postgres:
-        # Docker Hub image
-        image: postgres:13
-        # service environment variables
-        # `POSTGRES_HOST` is `postgres`
+      mysql:
+        # Docker Hub image (8.4 LTS matches the managed HeatWave major line)
+        image: mysql:8.4
         env:
-          # optional (defaults to `postgres`)
-          POSTGRES_DB: test
-          # required
-          POSTGRES_PASSWORD: test
-          # optional (defaults to `5432`)
-          POSTGRES_PORT: 5432
-          # optional (defaults to `postgres`)
-          POSTGRES_USER: test
+          MYSQL_DATABASE: test
+          MYSQL_PASSWORD: test
+          MYSQL_ROOT_PASSWORD: testpw
+          MYSQL_USER: test
         ports:
-          - 15432:5432
-        # set health checks to wait until postgres has started
+          - 13306:3306
+        # set health checks to wait until mysql has started
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "mysqladmin ping -h localhost -u test -ptest"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
     steps:
       - name: Check out repo
@@ -87,7 +81,7 @@ jobs:
       - name: Install OS dependencies
         run: |
           sudo apt update
-          sudo apt install -y libre2-dev libpq-dev
+          sudo apt install -y libre2-dev
 
       - name: Install dependencies
         if: steps.setup-uv.outputs.cache-hit != 'true'

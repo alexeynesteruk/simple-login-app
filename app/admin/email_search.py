@@ -76,14 +76,28 @@ def find_related_users(user: User) -> List[tuple[User, List[str]]]:
             entry[1].append(reason)
 
     for other in (
-        User.filter(matches_any_email(User.email, emails), User.id != user.id)
+        User.filter(
+            matches_any_email(
+                User.email,
+                emails,
+                local_column=User.email_local_canonical,
+                domain_column=User.email_domain_lower,
+            ),
+            User.id != user.id,
+        )
         .limit(RELATED_USERS_LIMIT)
         .all()
     ):
         add(other, "Account email is equivalent to an email of this user")
     for mailbox in (
         Mailbox.filter(
-            matches_any_email(Mailbox.email, emails), Mailbox.user_id != user.id
+            matches_any_email(
+                Mailbox.email,
+                emails,
+                local_column=Mailbox.email_local_canonical,
+                domain_column=Mailbox.email_domain_lower,
+            ),
+            Mailbox.user_id != user.id,
         )
         .options(joinedload(Mailbox.user))
         .limit(RELATED_USERS_LIMIT)
@@ -359,7 +373,7 @@ class EmailSearchResult:
 
         # Search mailboxes by regex
         mailboxes = (
-            Mailbox.filter(Mailbox.email.op("~")(query))
+            Mailbox.filter(Mailbox.email.op("REGEXP")(query))
             .options(joinedload(Mailbox.user))
             .order_by(Mailbox.id.desc())
             .limit(10)
@@ -373,7 +387,7 @@ class EmailSearchResult:
 
         # Search users by regex
         users = (
-            User.filter(User.email.op("~")(query))
+            User.filter(User.email.op("REGEXP")(query))
             .order_by(User.id.desc())
             .limit(10)
             .all()
@@ -389,7 +403,7 @@ class EmailSearchResult:
             partner_users = (
                 PartnerUser.filter(
                     PartnerUser.partner_id == proton_partner.id,
-                    PartnerUser.partner_email.op("~")(query),
+                    PartnerUser.partner_email.op("REGEXP")(query),
                 )
                 .order_by(PartnerUser.id.desc())
                 .limit(10)

@@ -59,51 +59,83 @@ def equivalence_reasons(email: str, other: str) -> list[str]:
     return reasons
 
 
-def _matches_email(column, email: str):
-    """Condition matching `column` against `email` or a variant of it that
-    delivers to the same inbox."""
+def _matches_email(email_column, local_column, domain_column, email: str):
+    """Condition matching `email_column` against `email` or a variant of it
+    that delivers to the same inbox. `local_column`/`domain_column` are the
+    model's stored generated canonical columns when available (indexed);
+    when None (e.g. PartnerUser.partner_email), equivalent MySQL
+    SUBSTRING_INDEX expressions are used instead."""
     email = sanitize_email(email)
-    conditions = [column == email]
+    conditions = [email_column == email]
     parts = _canonical_local_and_domain(email)
     if parts:
         local, domain = parts
         domains = _EQUIVALENT_DOMAINS[domain]
-        stored_local = func.split_part(func.lower(column), "@", 1)
-        stored_domain = func.split_part(func.lower(column), "@", 2)
-        conditions.append(
-            and_(
-                stored_domain.in_(domains),
-                func.replace(func.split_part(stored_local, "+", 1), ".", "") == local,
+        if domain_column is not None:
+            domain_condition = domain_column.in_(domains)
+        else:
+            domain_condition = func.substring_index(
+                func.lower(email_column), "@", -1
+            ).in_(domains)
+        if local_column is not None:
+            local_condition = local_column == local
+        else:
+            local_condition = (
+                func.replace(
+                    func.substring_index(
+                        func.substring_index(func.lower(email_column), "@", 1),
+                        "+",
+                        1,
+                    ),
+                    ".",
+                    "",
+                )
+                == local
             )
-        )
+        conditions.append(and_(domain_condition, local_condition))
     return or_(*conditions)
 
 
-def matches_any_email(column, emails):
-    """Condition matching `column` against any of `emails` or their variants."""
-    return or_(*[_matches_email(column, email) for email in emails])
+def matches_any_email(email_column, emails, local_column=None, domain_column=None):
+    """Condition matching `email_column` against any of `emails` or their variants."""
+    return or_(
+        *[
+            _matches_email(email_column, local_column, domain_column, email)
+            for email in emails
+        ]
+    )
 
 
 def mailboxes_matching_email(email: str):
     """Query of all mailboxes whose address is `email` or a variant of it that
     delivers to the same inbox."""
-    return Mailbox.filter(_matches_email(Mailbox.email, email))
+    return Mailbox.filter(
+        _matches_email(
+            Mailbox.email,
+            Mailbox.email_local_canonical,
+            Mailbox.email_domain_lower,
+            email,
+        )
+    )
 
 
 def users_matching_email(email: str):
     """Query of all users whose email is `email` or a variant of it that
     delivers to the same inbox."""
-    return User.filter(_matches_email(User.email, email))
+    return User.filter(
+        _matches_email(
+            User.email, User.email_local_canonical, User.email_domain_lower, email
+        )
+    )
 
 
 def has_verified_mailbox_on_domain(domain: str) -> bool:
-    """Whether a verified mailbox has an address on `domain`. Both conditions
-    must match ix_mailbox_verified_email_domain exactly to use it: Postgres
-    does not prove `verified IS TRUE` implies the index's `WHERE verified`."""
+    """Whether a verified mailbox has an address on `domain` (uses the
+    generated `email_domain_lower` column + ix_mailbox_verified_email_domain)."""
     return (
         Mailbox.filter(
             Mailbox.verified,
-            func.split_part(func.lower(Mailbox.email), "@", 2) == domain.lower(),
+            Mailbox.email_domain_lower == domain.lower(),
         ).first()
         is not None
     )

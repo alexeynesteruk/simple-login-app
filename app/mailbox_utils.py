@@ -8,7 +8,7 @@ from typing import Optional, Tuple
 
 import arrow
 from aiosmtpd.smtp import Envelope
-import sqlalchemy
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from app import config, s3
@@ -607,9 +607,9 @@ def _pending_mailbox_deletions(user: User) -> Tuple[set[int], set[int]]:
     jobs = Session.query(Job).filter(
         Job.name == JobType.DELETE_MAILBOX.value,
         Job.state.in_([JobState.ready.value, JobState.taken.value]),
-        Job.payload.op("->")("mailbox_id")
-        .cast(sqlalchemy.TEXT)
-        .in_([str(i) for i in mailbox_ids]),
+        func.json_unquote(func.json_extract(Job.payload, "$.mailbox_id")).in_(
+            [str(i) for i in mailbox_ids]
+        ),
     )
     pending: set[int] = set()
     targets: set[int] = set()

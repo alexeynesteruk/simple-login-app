@@ -8,11 +8,14 @@ from app import config
 
 engine = create_engine(
     config.DB_URI,
-    # Connection settings (no prepared statements) are set by the dialect:
-    # see app/pg_dialect.py
-    connect_args={"application_name": config.DB_CONN_NAME},
+    connect_args={"charset": "utf8mb4"},
+    # Explicit, small pool: the managed MySQL instance is shared with other
+    # schemas and connection budgets are tight (see docs/fork-and-deployment.md).
+    pool_size=3,
+    max_overflow=5,
+    pool_timeout=30,
     # Test pooled connections on checkout so a connection dropped while idle
-    # (DB restart, failover, pgbouncer) is replaced instead of failing a request.
+    # (DB restart, failover) is replaced instead of failing a request.
     pool_pre_ping=True,
 )
 

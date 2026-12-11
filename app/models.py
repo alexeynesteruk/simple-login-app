@@ -20,12 +20,12 @@ from flask import url_for
 from flask_login import UserMixin
 from jinja2 import FileSystemLoader, Environment, select_autoescape
 from sqlalchemy import orm, or_
-from sqlalchemy import text, desc, CheckConstraint, Index, Column
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy import text, desc, CheckConstraint, Index
 from sqlalchemy.orm import declarative_base, deferred
 from sqlalchemy.orm.exc import ObjectDeletedError
 from sqlalchemy.sql import and_
-from sqlalchemy_utils import ArrowType
+from sqlalchemy.dialects.mysql import DATETIME as MySQLDATETIME
+from sqlalchemy_utils import ArrowType as _ArrowType
 
 from app import config, metrics, rate_limiter
 from app import s3
@@ -51,6 +51,23 @@ from app.utils import (
     sanitize_email,
 )
 
+
+class ArrowType(_ArrowType):
+    """ArrowType with microsecond precision on MySQL.
+
+    Plain DATETIME (fsp=0) makes same-second rows tie on created_at,
+    which destabilizes every ORDER BY created_at... query (pagination,
+    latest-activity). PG timestamptz always had microsecond precision.
+    """
+
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "mysql":
+            return MySQLDATETIME(fsp=6)
+        return super().load_dialect_impl(dialect)
+
+
 Base = declarative_base()
 # Models use plain (non-Mapped[]) type annotations; keep them out of the
 # SQLAlchemy 2.x annotated-declarative mapping.
@@ -58,12 +75,6 @@ Base.__allow_unmapped__ = True
 
 PADDLE_SUBSCRIPTION_GRACE_DAYS = 14
 _PARTNER_SUBSCRIPTION_GRACE_DAYS = 14
-
-
-class TSVector(sa.types.TypeDecorator):
-    impl = TSVECTOR
-    # No state of its own: statements using it can be cached
-    cache_ok = True
 
 
 class ModelMixin(object):
@@ -81,6 +92,32 @@ class ModelMixin(object):
     def yield_per_query(cls, page=1000):
         """to be used when iterating on a big table to avoid taking all the memory"""
         return Session.query(cls).yield_per(page).enable_eagerloads(False)
+
+    @classmethod
+    def iter_by_id(cls, page=1000, filters=()):
+        """Yield rows in id order via keyset pagination.
+
+        Unlike yield_per (server-side cursor), this tolerates queries and
+        writes on the same session between batches — required on MySQL,
+        where an unbuffered cursor is invalidated by interleaved statements.
+        """
+        last_id = 0
+        while True:
+            rows = (
+                cls.query()
+                .filter(*filters, cls.id > last_id)
+                .enable_eagerloads(False)
+                .order_by(cls.id.asc())
+                .limit(page)
+                .all()
+            )
+            if not rows:
+                return
+            for row in rows:
+                yield row
+            last_id = rows[-1].id
+            if len(rows) < page:
+                return
 
     @classmethod
     def get(cls, id):
@@ -337,7 +374,7 @@ class AliasOptions:
 
 class Hibp(Base, ModelMixin):
     __tablename__ = "hibp"
-    name = sa.Column(sa.String(), nullable=False, unique=True, index=True)
+    name = sa.Column(sa.String(255), nullable=False, unique=True, index=True)
     breached_aliases = orm.relationship("Alias", secondary="alias_hibp")
 
     description = sa.Column(sa.Text)
@@ -365,13 +402,13 @@ class HibpNotifiedAlias(Base, ModelMixin):
 
 class Fido(Base, ModelMixin):
     __tablename__ = "fido"
-    credential_id = sa.Column(sa.String(), nullable=False, unique=True, index=True)
+    credential_id = sa.Column(sa.String(1024), nullable=False)
     uuid = sa.Column(
         sa.ForeignKey("users.fido_uuid", ondelete="cascade"),
         unique=False,
         nullable=False,
     )
-    public_key = sa.Column(sa.String(), nullable=False, unique=True)
+    public_key = sa.Column(sa.String(2048), nullable=False)
     sign_count = sa.Column(sa.BigInteger(), nullable=False)
     name = sa.Column(sa.String(128), nullable=False, unique=False)
     user_id = sa.Column(sa.ForeignKey("users.id", ondelete="cascade"), nullable=True)
@@ -383,7 +420,23 @@ class Fido(Base, ModelMixin):
         sa.String(36), nullable=True
     )  # UUID format, identifies device model
 
-    __table_args__ = (sa.Index("ix_fido_user_id", "user_id"),)
+    __table_args__ = (
+        sa.Index("ix_fido_user_id", "user_id"),
+        # Prefix uniques: the full columns exceed MySQL's 3072-byte key limit
+        # (values are random keys; lookups still filter on the full value).
+        sa.Index(
+            "uq_fido_credential_id",
+            "credential_id",
+            unique=True,
+            mysql_length={"credential_id": 768},
+        ),
+        sa.Index(
+            "uq_fido_public_key",
+            "public_key",
+            unique=True,
+            mysql_length={"public_key": 768},
+        ),
+    )
 
 
 class AbuserData(Base, ModelMixin):
@@ -428,6 +481,22 @@ class User(Base, ModelMixin, UserMixin, PasswordOracle):
 
     email = sa.Column(sa.String(256), unique=True, nullable=False)
 
+    # Canonicalized parts of `email` for app.mailbox_email_match lookups
+    # (MySQL stored generated columns; replace PG split_part expressions).
+    email_local_canonical = sa.Column(
+        sa.String(256),
+        sa.Computed(
+            "REPLACE(SUBSTRING_INDEX(SUBSTRING_INDEX(LOWER(email), '@', 1), '+', 1), '.', '')",
+            persisted=True,
+        ),
+        nullable=True,
+    )
+    email_domain_lower = sa.Column(
+        sa.String(256),
+        sa.Computed("SUBSTRING_INDEX(LOWER(email), '@', -1)", persisted=True),
+        nullable=True,
+    )
+
     name = sa.Column(sa.String(128), nullable=True)
     is_admin = sa.Column(sa.Boolean, nullable=False, default=False)
     alias_generator = sa.Column(
@@ -454,7 +523,7 @@ class User(Base, ModelMixin, UserMixin, PasswordOracle):
     last_otp = sa.Column(sa.String(12), nullable=True, default=False)
 
     # Fields for WebAuthn
-    fido_uuid = sa.Column(sa.String(), nullable=True, unique=True)
+    fido_uuid = sa.Column(sa.String(64), nullable=True, unique=True)
 
     # the default domain that's used when user creates a new random alias
     # default_alias_custom_domain_id XOR default_alias_public_domain_id
@@ -491,7 +560,9 @@ class User(Base, ModelMixin, UserMixin, PasswordOracle):
     # it cannot be set to non-nullable though
     # as this will create foreign key cycle between User and Mailbox
     default_mailbox_id = sa.Column(
-        sa.ForeignKey("mailbox.id"), nullable=True, default=None
+        sa.ForeignKey("mailbox.id", ondelete="SET NULL"),
+        nullable=True,
+        default=None,
     )
 
     profile_picture = orm.relationship(File, foreign_keys=[profile_picture_id])
@@ -664,19 +735,11 @@ class User(Base, ModelMixin, UserMixin, PasswordOracle):
             "ix_users_default_alias_custom_domain_id", default_alias_custom_domain_id
         ),
         sa.Index("ix_users_profile_picture_id", profile_picture_id),
-        sa.Index(
-            "idx_users_email_trgm",
-            "email",
-            postgresql_ops={"email": "gin_trgm_ops"},
-            postgresql_using="gin",
-        ),
-        # canonical email lookups in app.mailbox_email_match
+        # canonical email lookups in app.mailbox_email_match (generated columns)
         sa.Index(
             "ix_users_email_canonical",
-            sa.text(
-                "replace(split_part(split_part(lower(email), '@', 1), '+', 1), '.', '')"
-            ),
-            sa.text("split_part(lower(email), '@', 2)"),
+            "email_local_canonical",
+            "email_domain_lower",
         ),
     )
 
@@ -1365,7 +1428,11 @@ class ResetPasswordCode(Base, ModelMixin):
     __tablename__ = "reset_password_code"
 
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    # Plaintext token_urlsafe value: binary collation keeps SQL equality
+    # case-sensitive, matching PostgreSQL semantics.
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_bin"), unique=True, nullable=False
+    )
 
     user = orm.relationship(User)
 
@@ -1725,12 +1792,6 @@ class Alias(Base, ModelMixin):
         "Hibp", secondary="alias_hibp", overlaps="breached_aliases"
     )
 
-    # to use Postgres full text search. Only applied on "note" column for now
-    # this is a generated Postgres column
-    ts_vector = sa.Column(
-        TSVector(), sa.Computed("to_tsvector('english', note)", persisted=True)
-    )
-
     last_email_log_id = sa.Column(sa.Integer, default=None, nullable=True)
 
     delete_on = sa.Column(ArrowType, default=None, server_default=None, nullable=True)
@@ -1742,14 +1803,6 @@ class Alias(Base, ModelMixin):
     )
 
     __table_args__ = (
-        Index("ix_video___ts_vector__", ts_vector, postgresql_using="gin"),
-        # index on note column using pg_trgm
-        Index(
-            "note_pg_trgm_index",
-            "note",
-            postgresql_ops={"note": "gin_trgm_ops"},
-            postgresql_using="gin",
-        ),
         Index("ix_alias_original_owner_id", "original_owner_id"),
         Index("ix_alias_delete_on", "delete_on"),
     )
@@ -2115,7 +2168,11 @@ class Contact(Base, ModelMixin):
         sa.String(512), nullable=True, default=None, server_default=text("NULL")
     )
 
-    website_email = sa.Column(sa.String(512), nullable=False)
+    # Case-sensitive on purpose: PostgreSQL's uq_contact is case-sensitive,
+    # and production contains distinct contacts whose website_email values
+    # differ only by case (with different reply_email reverse aliases).
+    # A binary collation preserves those rows and their reply mappings.
+    website_email = sa.Column(sa.String(512, collation="utf8mb4_bin"), nullable=False)
 
     # the email from header, e.g. AB CD <ab@cd.com>
     # nullable as this field is added after website_email
@@ -2424,7 +2481,7 @@ class Subscription(Base, ModelMixin):
     # Come from Paddle
     cancel_url = sa.Column(sa.String(1024), nullable=False)
     update_url = sa.Column(sa.String(1024), nullable=False)
-    subscription_id = sa.Column(sa.String(1024), nullable=False, unique=True)
+    subscription_id = sa.Column(sa.String(512), nullable=False, unique=True)
     event_time = sa.Column(ArrowType, nullable=False)
     next_bill_date = sa.Column(sa.Date, nullable=False)
 
@@ -2608,7 +2665,7 @@ class AliasUsedOn(Base, ModelMixin):
 
     alias = orm.relationship(Alias)
 
-    hostname = sa.Column(sa.String(1024), nullable=False)
+    hostname = sa.Column(sa.String(255), nullable=False)
 
 
 class ApiKey(Base, ModelMixin):
@@ -2717,13 +2774,19 @@ class CustomDomain(Base, ModelMixin):
         sa.Boolean, nullable=False, default=False, server_default="0"
     )
 
+    # MySQL has no partial indexes: enforce "at most one ownership-verified
+    # row per domain" via a generated column that is NULL unless verified
+    # (NULLs are distinct under MySQL unique indexes).
+    ownership_verified_domain = sa.Column(
+        sa.String(256),
+        sa.Computed("IF(ownership_verified, domain, NULL)", persisted=True),
+        nullable=True,
+    )
+
     __table_args__ = (
-        Index(
-            "ix_unique_domain",  # Index name
-            "domain",  # Columns which are part of the index
-            unique=True,
-            postgresql_where=Column("ownership_verified"),
-        ),  # The condition
+        sa.UniqueConstraint(
+            "ownership_verified_domain", name="uq_custom_domain_ownership_verified"
+        ),
         Index("ix_custom_domain_user_id", "user_id"),
         Index("ix_custom_domain_pending_deletion", "pending_deletion"),
     )
@@ -3025,6 +3088,23 @@ class Mailbox(Base, ModelMixin):
     __tablename__ = "mailbox"
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
     email = sa.Column(sa.String(256), nullable=False, index=True)
+
+    # Canonicalized parts of `email` for app.mailbox_email_match lookups
+    # (MySQL stored generated columns; replace PG split_part expressions).
+    email_local_canonical = sa.Column(
+        sa.String(256),
+        sa.Computed(
+            "REPLACE(SUBSTRING_INDEX(SUBSTRING_INDEX(LOWER(email), '@', 1), '+', 1), '.', '')",
+            persisted=True,
+        ),
+        nullable=True,
+    )
+    email_domain_lower = sa.Column(
+        sa.String(256),
+        sa.Computed("SUBSTRING_INDEX(LOWER(email), '@', -1)", persisted=True),
+        nullable=True,
+    )
+
     verified = sa.Column(sa.Boolean, default=False, nullable=False)
     force_spf = sa.Column(sa.Boolean, default=True, server_default="1", nullable=False)
 
@@ -3056,26 +3136,17 @@ class Mailbox(Base, ModelMixin):
     __table_args__ = (
         sa.UniqueConstraint("user_id", "email", name="uq_mailbox_user"),
         sa.Index("ix_mailbox_pgp_finger_print", "pgp_finger_print"),
-        # index on email column using pg_trgm
-        Index(
-            "ix_mailbox_email_trgm_idx",
-            "email",
-            postgresql_ops={"email": "gin_trgm_ops"},
-            postgresql_using="gin",
-        ),
-        # canonical email lookups in app.mailbox_email_match
+        # canonical email lookups in app.mailbox_email_match (generated columns)
         sa.Index(
             "ix_mailbox_email_canonical",
-            sa.text(
-                "replace(split_part(split_part(lower(email), '@', 1), '+', 1), '.', '')"
-            ),
-            sa.text("split_part(lower(email), '@', 2)"),
+            "email_local_canonical",
+            "email_domain_lower",
         ),
         # domain ownership checks in app.mailbox_email_match
         sa.Index(
             "ix_mailbox_verified_email_domain",
-            sa.text("split_part(lower(email), '@', 2)"),
-            postgresql_where=sa.text("verified"),
+            "email_domain_lower",
+            "verified",
         ),
     )
 
@@ -3526,7 +3597,7 @@ class SLDomain(Base, ModelMixin):
         sa.ForeignKey(Partner.id, ondelete="cascade"),
         nullable=True,
         default=None,
-        server_default="NULL",
+        server_default=text("NULL"),
     )
 
     # if enabled, do not show this domain when user creates a custom alias
@@ -3769,11 +3840,21 @@ class MessageIDMatching(Base, ModelMixin):
 
     # SimpleLogin Message ID
     sl_message_id = sa.Column(sa.String(512), unique=True, nullable=False)
-    original_message_id = sa.Column(sa.String(1024), unique=True, nullable=False)
+    original_message_id = sa.Column(sa.String(1024), nullable=False)
 
     # to track what email_log that has created this matching
     email_log_id = sa.Column(
         sa.ForeignKey("email_log.id", ondelete="cascade"), nullable=True, index=True
+    )
+
+    __table_args__ = (
+        # Prefix unique: full column exceeds MySQL's 3072-byte key limit.
+        sa.Index(
+            "uq_message_id_matching_original",
+            "original_message_id",
+            unique=True,
+            mysql_length={"original_message_id": 768},
+        ),
     )
 
     email_log = orm.relationship("EmailLog")
@@ -3830,7 +3911,9 @@ class ForbiddenEnvelopeSender(Base, ModelMixin):
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=True)
 
     # RFC5321 states that an email address cannot be longer than 254 characters.
-    pattern = sa.Column(sa.String(255), nullable=False)
+    # TEXT rather than VARCHAR(255): this column is not indexed, and TEXT
+    # avoids silently truncating any pre-existing longer pattern in MySQL.
+    pattern = sa.Column(sa.Text, nullable=False)
     enabled = sa.Column(sa.Boolean, nullable=False, default=True, server_default="1")
     comment = sa.Column(sa.Text, nullable=True)
 
@@ -4150,12 +4233,6 @@ class PartnerUser(Base, ModelMixin):
             "partner_id", "external_user_id", name="uq_partner_id_external_user_id"
         ),
         sa.Index("ix_partner_user_external_user_id", "external_user_id"),
-        sa.Index(
-            "ix_partner_user_partner_email_trgm",
-            "partner_email",
-            postgresql_ops={"partner_email": "gin_trgm_ops"},
-            postgresql_using="gin",
-        ),
     )
 
 
@@ -4204,7 +4281,7 @@ class PartnerSubscription(Base, ModelMixin):
 
 class Newsletter(Base, ModelMixin):
     __tablename__ = "newsletter"
-    subject = sa.Column(sa.String(), nullable=False, index=True)
+    subject = sa.Column(sa.String(512), nullable=False, index=True)
 
     html = sa.Column(sa.Text)
     plain_text = sa.Column(sa.Text)
@@ -4232,7 +4309,11 @@ class NewsletterUser(Base, ModelMixin):
 
 class ApiToCookieToken(Base, ModelMixin):
     __tablename__ = "api_cookie_token"
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    # Plaintext token_urlsafe value: binary collation keeps SQL equality
+    # case-sensitive, matching PostgreSQL semantics.
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_bin"), unique=True, nullable=False
+    )
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
     api_key_id = sa.Column(sa.ForeignKey(ApiKey.id, ondelete="cascade"), nullable=False)
 
@@ -4256,9 +4337,7 @@ class SyncEvent(Base, ModelMixin):
 
     __tablename__ = "sync_event"
     content = sa.Column(sa.LargeBinary, unique=False, nullable=False)
-    taken_time = sa.Column(
-        ArrowType, default=None, nullable=True, server_default=None, index=True
-    )
+    taken_time = sa.Column(ArrowType, default=None, nullable=True, server_default=None)
     retry_count = sa.Column(sa.Integer, default=0, nullable=False, server_default="0")
 
     __table_args__ = (
@@ -4269,10 +4348,10 @@ class SyncEvent(Base, ModelMixin):
     def mark_as_taken(self, allow_taken_older_than: Optional[Arrow] = None) -> bool:
         try:
             taken_condition = ["taken_time IS NULL"]
-            args = {"taken_time": arrow.now().datetime, "sync_event_id": self.id}
+            args = {"taken_time": arrow.utcnow().datetime, "sync_event_id": self.id}
             if allow_taken_older_than:
                 taken_condition.append("taken_time < :taken_older_than")
-                args["taken_older_than"] = allow_taken_older_than.datetime
+                args["taken_older_than"] = allow_taken_older_than.to("utc").naive
             sql_taken_condition = "({})".format(" OR ".join(taken_condition))
             sql = f"UPDATE sync_event SET taken_time = :taken_time WHERE id = :sync_event_id AND {sql_taken_condition}"
             res = Session.execute(text(sql), args)
@@ -4291,31 +4370,34 @@ class SyncEvent(Base, ModelMixin):
         Rows locked by other workers are skipped, so concurrent workers never claim the same event
         nor wait for each other. Returns the claimed events ordered by id.
         """
-        sql = text(
+        # MySQL has no UPDATE ... RETURNING: lock the candidate rows
+        # (SKIP LOCKED), stamp them, commit — all in one transaction.
+        now = arrow.utcnow().datetime
+        select_sql = text(
             """
-            UPDATE sync_event SET taken_time = :now
-            WHERE id IN (
-                SELECT id FROM sync_event
-                WHERE retry_count < :max_retries
-                  AND ((taken_time IS NULL AND created_at < :older_than)
-                    OR (taken_time IS NOT NULL AND taken_time < :older_than))
-                ORDER BY id
-                LIMIT :limit
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING id
-        """
+            SELECT id FROM sync_event
+            WHERE retry_count < :max_retries
+              AND ((taken_time IS NULL AND created_at < :older_than)
+                OR (taken_time IS NOT NULL AND taken_time < :older_than))
+            ORDER BY id
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+            """
         )
         res = Session.execute(
-            sql,
+            select_sql,
             {
-                "now": arrow.now().datetime,
                 "max_retries": max_retries,
-                "older_than": older_than.datetime,
+                "older_than": older_than.to("utc").naive,
                 "limit": limit,
             },
         )
         ids = [row[0] for row in res.fetchall()]
+        if ids:
+            Session.execute(
+                text("UPDATE sync_event SET taken_time = :now WHERE id IN :ids"),
+                {"now": now, "ids": tuple(ids)},
+            )
         Session.commit()
         if not ids:
             return []

@@ -1,98 +1,77 @@
-"""DB_URI keeps accepting the historical formats (see app/pg_dialect.py)."""
+"""DB_URI normalization: any mysql:// spelling becomes mysql+pymysql://
+with host/password/query preserved (see app/config.py::_mysql_uri)."""
 
-import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy import create_engine, make_url, text
 
 from app import config
-from app.pg_dialect import SLPGDialect_psycopg, libpq_uri, sqlalchemy_uri
 
-# (DB_URI, expected libpq URI)
+# (DB_URI, expected SQLAlchemy URI)
 URIS = [
-    # documented format
     (
-        "postgresql://user:password@host:5432/dbname",
-        "postgresql://user:password@host:5432/dbname",
+        "mysql://user:password@host:3306/dbname",
+        "mysql+pymysql://user:password@host:3306/dbname",
     ),
     (
-        "postgres://user:password@host:5432/dbname",
-        "postgresql://user:password@host:5432/dbname",
-    ),
-    # explicit drivers, including the previous one
-    (
-        "postgresql+psycopg2://user:password@host:5432/dbname",
-        "postgresql://user:password@host:5432/dbname",
+        "mysql+pymysql://user:password@host:3306/dbname",
+        "mysql+pymysql://user:password@host:3306/dbname",
     ),
     (
-        "postgresql+psycopg://user:password@host:5432/dbname",
-        "postgresql://user:password@host:5432/dbname",
+        "mysql+mysqldb://user:password@host:3306/dbname",
+        "mysql+pymysql://user:password@host:3306/dbname",
     ),
     (
-        "PostgreSQL://user:password@host:5432/dbname",
-        "postgresql://user:password@host:5432/dbname",
+        "MySQL://user:password@host:3306/dbname",
+        "mysql+pymysql://user:password@host:3306/dbname",
     ),
     # no port, no password
-    ("postgresql://user@host/dbname", "postgresql://user@host/dbname"),
-    # url-encoded password, query parameters
+    ("mysql://user@host/dbname", "mysql+pymysql://user@host/dbname"),
+    # url-encoded password, TLS + timeout query parameters preserved
     (
-        "postgresql://user:p%40ss%3Aw%2Frd@host:5432/dbname?sslmode=require&connect_timeout=5",
-        "postgresql://user:p%40ss%3Aw%2Frd@host:5432/dbname?sslmode=require&connect_timeout=5",
-    ),
-    # unix socket
-    (
-        "postgresql://user:password@/dbname?host=/var/run/postgresql",
-        "postgresql://user:password@/dbname?host=/var/run/postgresql",
+        "mysql://user:p%40ss%3Aw%2Frd@host:3306/dbname?ssl_ca=/etc/ssl/ca.pem&ssl_check_hostname=true&connect_timeout=5",
+        "mysql+pymysql://user:p%40ss%3Aw%2Frd@host:3306/dbname?ssl_ca=/etc/ssl/ca.pem&ssl_check_hostname=true&connect_timeout=5",
     ),
     # IPv6 host
     (
-        "postgresql://user:password@[::1]:5432/dbname",
-        "postgresql://user:password@[::1]:5432/dbname",
+        "mysql://user:password@[::1]:3306/dbname",
+        "mysql+pymysql://user:password@[::1]:3306/dbname",
     ),
 ]
 
 
-@pytest.mark.parametrize("db_uri,expected_libpq", URIS)
-def test_libpq_uri(db_uri, expected_libpq):
-    assert libpq_uri(db_uri) == expected_libpq
-    # and libpq parses it
-    conninfo_to_dict(libpq_uri(db_uri))
+@pytest.mark.parametrize("db_uri,expected", URIS)
+def test_mysql_uri_normalization(db_uri, expected):
+    from app.config import _mysql_uri
+
+    assert _mysql_uri(db_uri) == expected
 
 
-@pytest.mark.parametrize("db_uri,expected_libpq", URIS)
-def test_sqlalchemy_uri_keeps_every_component(db_uri, expected_libpq):
-    url = make_url(sqlalchemy_uri(db_uri))
-    expected = make_url(expected_libpq)
-    assert url.drivername == "postgresql+slpsycopg"
-    assert url.username == expected.username
-    assert url.password == expected.password
-    assert url.host == expected.host
-    assert url.port == expected.port
-    assert url.database == expected.database
-    assert url.query == expected.query
-    # resolves to our dialect (no connection made)
-    assert isinstance(create_engine(url).dialect, SLPGDialect_psycopg)
+@pytest.mark.parametrize("db_uri,expected", URIS)
+def test_sqlalchemy_uri_keeps_every_component(db_uri, expected):
+    from app.config import _mysql_uri
+
+    url = make_url(_mysql_uri(db_uri))
+    exp = make_url(expected)
+    assert url.drivername == "mysql+pymysql"
+    assert url.username == exp.username
+    assert url.password == exp.password
+    assert url.host == exp.host
+    assert url.port == exp.port
+    assert url.database == exp.database
+    assert url.query == exp.query
 
 
-def test_non_postgres_uri_is_left_alone():
-    assert sqlalchemy_uri("sqlite:///tmp/db.sqlite") == "sqlite:///tmp/db.sqlite"
-    assert libpq_uri("sqlite:///tmp/db.sqlite") == "sqlite:///tmp/db.sqlite"
-
-
-@pytest.mark.parametrize(
-    "scheme", ["postgresql", "postgres", "postgresql+psycopg2", "postgresql+psycopg"]
-)
+@pytest.mark.parametrize("scheme", ["mysql", "mysql+pymysql", "mysql+mysqldb"])
 def test_connect_with_each_scheme(scheme):
-    # the test DB_URI is in the historical postgresql://user:password@host:port/db format
+    # the test DB_URI points at the local MySQL test container
     rest = config.RAW_DB_URI.split("://", 1)[1]
     db_uri = f"{scheme}://{rest}"
 
-    engine = create_engine(sqlalchemy_uri(db_uri))
+    from app.config import _mysql_uri
+
+    engine = create_engine(_mysql_uri(db_uri))
     try:
         with engine.connect() as conn:
             assert conn.execute(text("SELECT 1")).scalar() == 1
     finally:
         engine.dispose()
-
-    with psycopg.connect(libpq_uri(db_uri)) as conn:
-        assert conn.execute("SELECT 1").fetchone()[0] == 1

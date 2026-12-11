@@ -90,9 +90,11 @@ def _process_ps_output(proc_names: List[str], data: str) -> Dict[str, int]:
 
 @metrics.background_task
 def log_nb_db_connection():
-    # get the number of connections to the DB
-    r = Session.execute(text("select count(*) from pg_stat_activity;"))
-    nb_connection = list(r)[0][0]
+    # MySQL equivalent of pg_stat_activity: Threads_connected is a global
+    # status variable holding the current number of client connections.
+    r = Session.execute(text("SHOW GLOBAL STATUS LIKE 'Threads_connected';"))
+    # result rows are (Variable_name, Value); Value is a string in MySQL
+    nb_connection = int(list(r)[0][1])
 
     LOG.d("number of db connections %s", nb_connection)
     metrics.record_metric("Custom/nb_db_connections", nb_connection)
@@ -100,16 +102,13 @@ def log_nb_db_connection():
 
 @metrics.background_task
 def log_nb_db_connection_by_app_name():
-    # get the number of connections to the DB
-    rows = Session.execute(
-        text(
-            "SELECT application_name, count(datid) FROM pg_stat_activity group by application_name"
-        )
-    )
-    for row in rows:
-        if row[0].find("sl-") == 0:
-            LOG.d("number of db connections for app %s = %s", row[0], row[1])
-            metrics.record_metric(f"Custom/nb_db_app_connection/{row[0]}", row[1])
+    # MySQL has no per-connection application_name readily available
+    # (performance_schema.users exposes user@host connections but requires
+    # the performance_schema to be enabled and has no app-name dimension
+    # equivalent to Postgres' application_name), so the
+    # Custom/nb_db_app_connection/* breakdown is no longer published.
+    LOG.d("per-app db connection breakdown not available on MySQL")
+    return
 
 
 @metrics.background_task
@@ -125,7 +124,7 @@ def log_pending_to_process_events():
 
 @metrics.background_task
 def log_events_pending_dead_letter():
-    since = arrow.now().shift(minutes=-10).datetime
+    since = arrow.now().shift(minutes=-10).to("utc").naive
     r = Session.execute(
         text(
             """

@@ -30,17 +30,45 @@ with `github.repository == 'simple-login/app'`, so on this fork only `lint`
 and `test` run. Without the gate every `master` push fails in
 `docker/login-action` with "Username and password required".
 
-## Production deployment (ARM64 VM)
+## Production deployment (ARM64 VM + managed MySQL)
 
-Layout on the VM (`ubuntu@150.136.73.245`):
+Target layout after the PostgreSQL → MySQL migration:
 
+- Database: the existing free OCI MySQL HeatWave instance in
+  `oraclebusload742` (`MySQL.Free`, private endpoint `10.0.1.187:3306`),
+  schema `simplelogin`, application user `sl_app`, Postfix user
+  `sl_postfix` (SELECT-only on `custom_domain`). Provisioning template:
+  `scripts/oci-mysql-provisioning.sql`. The instance's only accepted
+  ingress must be TCP 3306 from the `rescue-instance` VNIC.
 - Containers: `sl-app` (127.0.0.1:7777), `sl-email` (127.0.0.1:20381),
-  `sl-job-runner`, `sl-cron` (yacron, `/home/ubuntu/simplelogin-crontab-selfhost.yml`),
-  `sl-db` (postgres:16). All app containers on network `sl-network`,
-  `--restart always`, image `simplelogin/app:<short-sha>`.
+  `sl-job-runner`, `sl-cron` (yacron, `/home/ubuntu/simplelogin-crontab-selfhost.yml`).
+  There is no `sl-db` container after cutover. All app containers on network
+  `sl-network`, `--restart always`, image `simplelogin/app:<short-sha>`.
 - Mounts: `~/simplelogin.env` → `/code/.env` (root-owned 0600),
   `~/dkim.key` / `~/dkim.pub.key`, `~/sl` → `/sl`, `~/sl/upload` → `/code/static/upload`.
 - Build tree: `~/simplelogin-build-<short-sha>` (plain tree, no `.git`).
+
+One-time PostgreSQL → MySQL cutover:
+
+1. Restore the frozen dump into a disposable PostgreSQL database.
+2. Run `scripts/oci-mysql-provisioning.sql` as the managed-instance admin
+   (replace the password placeholders locally; never commit real secrets).
+3. Add the single-host NSG/security-list ingress rule for TCP 3306 and
+   verify reachability from `rescue-instance` plus a negative test from an
+   unauthorized VCN host.
+4. Run `scripts/pg_to_mysql_transform.py --apply` with `SOURCE_PG_DSN` and
+   `TARGET_MYSQL_DSN` in the environment. It builds the checked-in MySQL
+   Alembic baseline, copies normalized rows, resynchronizes every
+   AUTO_INCREMENT from PostgreSQL sequence floors, and validates checksums
+   and generated columns.
+5. Install the templates in `scripts/postfix-mysql-*.cf` as
+   `/etc/postfix/mysql-*.cf` (mode `0640 root:postfix`), point Postfix at
+   `proxy:mysql:` maps, and verify with `postmap -q` as the `postfix` user.
+6. Point `DB_URI` at the managed endpoint with TLS
+   (`mysql+pymysql://sl_app:***@<managed-fqdn>:3306/simplelogin?ssl_ca=/etc/ssl/oci-mysql-ca.pem&ssl_check_hostname=true`),
+   recreate the four app containers, and run the verification in step 5.
+7. Keep the stopped PostgreSQL container/data for at least 14 days with
+   restart disabled, then retire it after a final archived dump.
 
 ### 1. Backup (always first)
 
@@ -123,10 +151,14 @@ build time (cosmetic only).
   security patches land automatically but **kernels accumulate a
   reboot-required flag**. Reboot every few months:
   `sudo apt-get upgrade -y && sudo reboot`, then re-verify per step 5 above.
-- Docker Engine tracks the latest `docker-ce` jammy build. Container images
-  `postgres:16` / `redis:7-alpine` refresh on weekday pulls if desired;
-  database data is dump-backed-up before any such change.
+- Docker Engine tracks the latest `docker-ce` jammy build. The managed
+  MySQL instance provides its own platform backups (1-day automatic
+  retention on the free shape); keep encrypted manual `mysqldump` copies
+  off-host as the longer recovery point.
 
-Last full update: 2026-12-11 (app `a5a9ea7b`, alembic `c18048c40ed9`,
-Docker 29.10.2, kernel 6.8.0-1071-oracle). Deployed image predates the
-CI-only commit `00f2e3c4` (workflow + whitespace; no runtime difference).
+Last full VM/app update before the MySQL migration branch: 2026-12-11
+(app `a5a9ea7b`, PostgreSQL alembic `c18048c40ed9`, Docker 29.10.2,
+kernel 6.8.0-1071-oracle). The MySQL branch replaces the PostgreSQL
+Alembic history with baseline `c3099496d35c` after the one-time transform;
+do not run the PostgreSQL (`versions_pg`) and MySQL (`versions`) histories
+against the same database.

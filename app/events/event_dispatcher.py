@@ -1,9 +1,6 @@
 from abc import ABC, abstractmethod
 
-from sqlalchemy import text
-
 from app import config, metrics
-from app.db import Session
 from app.errors import ProtonPartnerNotSetUp
 from app.events.generated import event_pb2
 from app.log import LOG
@@ -22,8 +19,9 @@ class Dispatcher(ABC):
 
 class PostgresDispatcher(Dispatcher):
     def send(self, event: bytes):
-        instance = SyncEvent.create(content=event, flush=True)
-        Session.execute(text(f"NOTIFY {NOTIFICATION_CHANNEL}, '{instance.id}';"))
+        # MySQL has no NOTIFY/LISTEN: the event source polls sync_event
+        # for unclaimed rows (taken_time IS NULL) instead.
+        SyncEvent.create(content=event, flush=True)
 
     @staticmethod
     def get():

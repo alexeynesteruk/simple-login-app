@@ -10,6 +10,9 @@ def cleanup_expired_oauth_tokens(oldest_allowed: arrow.Arrow):
     sql = text(
         "DELETE FROM oauth_token WHERE expired IS NOT NULL AND expired < :expire_time"
     )
-    res = Session.execute(sql, {"expire_time": oldest_allowed.datetime}).rowcount
+    # MySQL DATETIME columns store naive UTC; PyMySQL would otherwise bind
+    # an aware local datetime by wall-clock, shifting the cutoff.
+    expire_time = oldest_allowed.to("utc").naive
+    res = Session.execute(sql, {"expire_time": expire_time}).rowcount
     LOG.i(f"Deleted {res} expired oauth_token entries")
     Session.commit()

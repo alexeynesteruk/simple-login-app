@@ -1,5 +1,4 @@
 import arrow
-import psycopg
 
 from abc import ABC, abstractmethod
 
@@ -7,7 +6,6 @@ from app import metrics
 from app.db import Session
 from app.log import LOG
 from app.models import SyncEvent
-from app.events.event_dispatcher import NOTIFICATION_CHANNEL
 from time import sleep
 from typing import Callable, NoReturn
 
@@ -15,7 +13,9 @@ _DEAD_LETTER_THRESHOLD_MINUTES = 10
 _DEAD_LETTER_INTERVAL_SECONDS = 30
 _DEAD_LETTER_BATCH_SIZE = 10
 
-_POSTGRES_RECONNECT_INTERVAL_SECONDS = 5
+# MySQL has no LISTEN/NOTIFY: poll sync_event for unclaimed rows instead.
+_POLL_INTERVAL_SECONDS = 5
+_POLL_BATCH_SIZE = 10
 
 
 class EventSource(ABC):
@@ -24,62 +24,47 @@ class EventSource(ABC):
         pass
 
 
-class PostgresEventSource(EventSource):
-    def __init__(self, connection_string: str):
-        self.__connection_string = connection_string
-        self.__connect()
+class PollingEventSource(EventSource):
+    """Poll sync_event for unclaimed rows (taken_time IS NULL) and claim
+    each atomically via SyncEvent.mark_as_taken() before handing it to
+    on_event. MySQL has no LISTEN/NOTIFY equivalent.
+    """
+
+    def __init__(self):
+        pass
 
     def run(self, on_event: Callable[[SyncEvent], NoReturn]):
+        LOG.info("Polling sync_event for unclaimed events")
         while True:
             try:
-                self.__listen(on_event)
-            except Exception as e:
-                LOG.warning(f"Error listening to events: {e}")
-                sleep(_POSTGRES_RECONNECT_INTERVAL_SECONDS)
-                self.__connect()
-
-    def __listen(self, on_event: Callable[[SyncEvent], NoReturn]):
-        self.__connection.execute(f"LISTEN {NOTIFICATION_CHANNEL};")
-
-        LOG.info("Starting to listen to events")
-        while True:
-            # Yields notifications as they arrive, and returns after 5 seconds
-            # without any so the loop keeps cycling
-            for notify in self.__connection.notifies(timeout=5):
-                LOG.debug(
-                    f"Got NOTIFY: pid={notify.pid} channel={notify.channel} payload={notify.payload}"
-                )
-                try:
-                    webhook_id = int(notify.payload)
-                    event = SyncEvent.get_by(id=webhook_id)
-                    if event is not None:
+                events = self.__poll()
+                for event in events:
+                    try:
                         if event.mark_as_taken():
                             on_event(event)
                         else:
                             LOG.info(f"Event {event.id} was handled by another runner")
-                    else:
-                        LOG.info(f"Could not find event with id={notify.payload}")
-                except Exception as e:
-                    LOG.warning(f"Error getting event: {e}")
-                Session.close()  # Ensure we get a new connection and we don't leave a dangling tx
+                    except Exception as e:
+                        LOG.warning(f"Error processing event {event.id}: {e}")
+                    Session.close()  # Ensure we get a new connection and we don't leave a dangling tx
+                if not events:
+                    sleep(_POLL_INTERVAL_SECONDS)
+            except Exception as e:
+                LOG.warning(f"Error polling events: {e}")
+                Session.close()
+                sleep(_POLL_INTERVAL_SECONDS)
 
-    def __connect(self):
-        previous = getattr(self, "_PostgresEventSource__connection", None)
-        if previous is not None:
-            try:
-                previous.close()
-            except Exception:
-                pass
-        # LISTEN only receives notifications outside of a transaction
-        self.__connection = psycopg.connect(
-            self.__connection_string,
-            application_name="sl-event-listen",
-            autocommit=True,
+    def __poll(self):
+        # Poll for unclaimed events (oldest first), bounded to a batch so a
+        # backlog is drained promptly while idle polling stays cheap.
+        # mark_as_taken() re-checks taken_time IS NULL atomically, so
+        # concurrent runners cannot claim the same event.
+        return (
+            SyncEvent.filter(SyncEvent.taken_time.is_(None))
+            .order_by(SyncEvent.id)
+            .limit(_POLL_BATCH_SIZE)
+            .all()
         )
-
-        from app.db import Session
-
-        Session.close()
 
 
 class DeadLetterEventSource(EventSource):

@@ -57,15 +57,16 @@ DMARC_ALERT = RecordAlertConfig(
 
 
 def check_all_custom_domains():
-    # Delete custom domains that haven't been verified in a few days
-    for custom_domain in (
-        CustomDomain.filter(
+    # Delete custom domains that haven't been verified in a few days.
+    # Keyset pagination (not yield_per): the loop below queries and deletes
+    # on the same session, which would invalidate a MySQL server-side cursor.
+    for custom_domain in CustomDomain.iter_by_id(
+        page=100,
+        filters=[
             CustomDomain.verified == False,  # noqa: E712
             CustomDomain.created_at
             < arrow.now().shift(days=-UNVERIFIED_DOMAIN_EXPIRY_DAYS),
-        )
-        .enable_eagerloads(False)
-        .yield_per(100)
+        ],
     ):
         alias_count = Alias.filter(Alias.custom_domain_id == custom_domain.id).count()
         if alias_count > 0:
