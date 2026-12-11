@@ -53,6 +53,7 @@ from app.models import (
     AuthorizationCode,
     OauthToken,
     RefusedEmail,
+    ProviderComplaint,
 )
 from app.regex_utils import regex_match
 
@@ -506,6 +507,10 @@ def transfer_alias(alias: Alias, new_user: User, new_mailboxes: [Mailbox]):
     Session.query(EmailLog).filter(EmailLog.alias_id == alias.id).update(
         {"user_id": new_user.id}, synchronize_session=False
     )
+
+    Session.query(ProviderComplaint).filter(
+        ProviderComplaint.refused_email_id.in_(alias_refused_email_ids)
+    ).update({"user_id": new_user.id}, synchronize_session=False)
 
     # remove existing mailboxes from the alias
     Session.query(AliasMailbox).filter(AliasMailbox.alias_id == alias.id).delete()
