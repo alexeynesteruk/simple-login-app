@@ -15,6 +15,9 @@ def redis_storage_options(redis_url: str) -> dict:
         "socket_connect_timeout": config.MEM_STORE_SOCKET_TIMEOUT,
     }
     options = {**timeouts, "socket_keepalive": True, "health_check_interval": 30}
+    if redis_url.startswith("redis+unix://"):
+        # redis-py's UnixSocketConnection rejects socket_keepalive.
+        options.pop("socket_keepalive")
     if redis_url.startswith("redis+sentinel://"):
         options["sentinel_kwargs"] = timeouts
     return options

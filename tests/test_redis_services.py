@@ -115,7 +115,7 @@ def test_unix_socket_flask_limiter(redis_app, unix_redis_url):
     redis_services.initialize_redis_services(redis_app, unix_redis_url)
     redis_app.config["RATELIMIT_STORAGE_URL"] = unix_redis_url
     key = str(uuid.uuid4())
-    limiter = Limiter(redis_app, key_func=lambda: key)
+    limiter = Limiter(key_func=lambda: key, app=redis_app)
 
     @redis_app.route("/")
     @limiter.limit("1/minute")
