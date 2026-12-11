@@ -12,15 +12,23 @@ def send_alias_creation_events_for_user(
         LOG.i("User {user} is disabled. Skipping sending events for that user")
         return
     chunk_size = min(chunk_size, 50)
-    event_list = []
     LOG.i("Sending alias create events for user {user}")
-    for alias in (
-        Alias.filter_by(user_id=user.id)
-        .enable_eagerloads(False)
-        .yield_per(chunk_size)
-        .order_by(Alias.id.asc())
-    ):
-        event_list.append(
+    # Keyset pagination by id instead of yield_per: MySQL server-side cursors
+    # are invalidated by the interleaved PartnerUser lookup inside send_event
+    # ("Previous unbuffered result was left incomplete"), silently truncating
+    # the stream after the first chunk.
+    last_id = 0
+    while True:
+        aliases = (
+            Alias.filter(Alias.user_id == user.id, Alias.id > last_id)
+            .enable_eagerloads(False)
+            .order_by(Alias.id.asc())
+            .limit(chunk_size)
+            .all()
+        )
+        if not aliases:
+            break
+        event_list = [
             AliasCreated(
                 id=alias.id,
                 email=alias.email,
@@ -28,17 +36,8 @@ def send_alias_creation_events_for_user(
                 enabled=alias.enabled,
                 created_at=int(alias.created_at.int_timestamp),
             )
-        )
-        if len(event_list) >= chunk_size:
-            LOG.i(f"Sending {len(event_list)} alias create event for {user}")
-            EventDispatcher.send_event(
-                user,
-                EventContent(alias_create_list=AliasCreatedList(events=event_list)),
-                dispatcher=dispatcher,
-            )
-            metrics.record_metric("Custom/event_alias_created_event", len(event_list))
-            event_list = []
-    if len(event_list) > 0:
+            for alias in aliases
+        ]
         LOG.i(f"Sending {len(event_list)} alias create event for {user}")
         EventDispatcher.send_event(
             user,
@@ -46,3 +45,6 @@ def send_alias_creation_events_for_user(
             dispatcher=dispatcher,
         )
         metrics.record_metric("Custom/event_alias_created_event", len(event_list))
+        last_id = aliases[-1].id
+        if len(aliases) < chunk_size:
+            break

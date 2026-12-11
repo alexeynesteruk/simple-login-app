@@ -6,10 +6,10 @@ from typing import List, Tuple, Optional
 import arrow
 import requests
 from sqlalchemy import func, desc, or_, and_
-from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import ObjectDeletedError
-from sqlalchemy.sql import Insert, text
+from sqlalchemy.sql import text
 
 from app import s3, config
 from app.alias_utils import nb_email_log_for_mailbox
@@ -112,7 +112,8 @@ def delete_logs():
 
     total_deleted = 0
     batch_size = 500
-    Session.execute(text("set session statement_timeout=30000"))
+    # MySQL has no per-statement timeout equivalent for DELETE; the batches
+    # of 500 rows below already bound how long each statement can run.
     queries_done = 0
     cutoff_time = arrow.now().shift(days=-14)
     rows_to_delete = EmailLog.filter(EmailLog.created_at < cutoff_time).count()
@@ -312,7 +313,7 @@ def poll_apple_subscription():
             AppleSubscription.expires_date < arrow.now().shift(days=15)
         )
         .enable_eagerloads(False)
-        .yield_per(100)
+        .all()
     ):
         if not apple_sub.is_valid():
             # Subscription is not valid anymore and hasn't been renewed
@@ -336,9 +337,7 @@ def compute_metric2() -> Metric2:
 
     nb_referred_user_paid = 0
     for user in (
-        User.filter(User.referral_id.isnot(None))
-        .yield_per(500)
-        .enable_eagerloads(False)
+        User.filter(User.referral_id.isnot(None)).enable_eagerloads(False).all()
     ):
         if user.is_paid():
             nb_referred_user_paid += 1
@@ -662,27 +661,11 @@ nb_total_bounced_last_24h: {stats_today.nb_total_bounced_last_24h} - {increase_p
 def migrate_domain_trash():
     """Move aliases from global trash to domain trash if applicable"""
 
-    # ignore duplicate when insert
-    # copied from https://github.com/sqlalchemy/sqlalchemy/issues/5374
-    @compiles(Insert, "postgresql")
-    def postgresql_on_conflict_do_nothing(insert, compiler, **kw):
-        statement = compiler.visit_insert(insert, **kw)
-        # IF we have a "RETURNING" clause, we must insert before it
-        returning_position = statement.find("RETURNING")
-        if returning_position >= 0:
-            return (
-                statement[:returning_position]
-                + "ON CONFLICT DO NOTHING "
-                + statement[returning_position:]
-            )
-        else:
-            return statement + " ON CONFLICT DO NOTHING"
-
     sl_domains = [sl.domain for sl in SLDomain.all()]
     count = 0
     domain_deleted_aliases = []
     deleted_alias_ids = []
-    for deleted_alias in DeletedAlias.yield_per_query():
+    for deleted_alias in DeletedAlias.iter_by_id():
         if count % 1000 == 0:
             LOG.d("process %s", count)
 
@@ -694,17 +677,24 @@ def migrate_domain_trash():
             if custom_domain:
                 LOG.w("move %s to domain %s trash", deleted_alias, custom_domain)
                 domain_deleted_aliases.append(
-                    DomainDeletedAlias(
-                        user_id=custom_domain.user_id,
-                        email=deleted_alias.email,
-                        domain_id=custom_domain.id,
-                        created_at=deleted_alias.created_at,
-                    )
+                    {
+                        "user_id": custom_domain.user_id,
+                        "email": deleted_alias.email,
+                        "domain_id": custom_domain.id,
+                        "created_at": deleted_alias.created_at,
+                    }
                 )
                 deleted_alias_ids.append(deleted_alias.id)
 
     LOG.d("create %s DomainDeletedAlias", len(domain_deleted_aliases))
-    Session.bulk_save_objects(domain_deleted_aliases)
+    # ignore duplicates (unique constraint on domain_id + email):
+    # inserts become no-op updates of the primary key on conflict
+    if domain_deleted_aliases:
+        Session.execute(
+            mysql_insert(DomainDeletedAlias)
+            .values(domain_deleted_aliases)
+            .on_duplicate_key_update(id=DomainDeletedAlias.id)
+        )
 
     LOG.d("delete %s DeletedAlias", len(deleted_alias_ids))
     DeletedAlias.filter(DeletedAlias.id.in_(deleted_alias_ids)).delete(
@@ -717,7 +707,7 @@ def migrate_domain_trash():
 def set_custom_domain_for_alias():
     """Go through all aliases and make sure custom_domain is correctly set"""
     sl_domains = [sl_domain.domain for sl_domain in SLDomain.all()]
-    for alias in Alias.yield_per_query().filter(Alias.custom_domain_id.is_(None)):
+    for alias in Alias.iter_by_id(filters=[Alias.custom_domain_id.is_(None)]):
         if (
             not any(alias.email.endswith(f"@{sl_domain}") for sl_domain in sl_domains)
             and not alias.custom_domain_id
@@ -736,7 +726,7 @@ def set_custom_domain_for_alias():
 def sanitize_alias_address_name():
     count = 0
     # using Alias.all() will take all the memory
-    for alias in Alias.yield_per_query():
+    for alias in Alias.iter_by_id():
         if count % 1000 == 0:
             LOG.d("process %s", count)
 
@@ -761,7 +751,7 @@ def sanity_check():
 
     LOG.d("sanity contact address")
     contact_email_sanity_date = arrow.get("2021-01-12")
-    for contact in Contact.yield_per_query():
+    for contact in Contact.iter_by_id():
         if sanitize_email(contact.reply_email) != contact.reply_email:
             LOG.e("Contact %s reply-email not sanitized", contact)
 
@@ -778,12 +768,12 @@ def sanity_check():
     Session.commit()
 
     LOG.d("sanitize mailbox address")
-    for mailbox in Mailbox.yield_per_query():
+    for mailbox in Mailbox.iter_by_id():
         if sanitize_email(mailbox.email) != mailbox.email:
             LOG.e("Mailbox %s address not sanitized", mailbox)
 
     LOG.d("normalize reverse alias")
-    for contact in Contact.yield_per_query():
+    for contact in Contact.iter_by_id():
         if normalize_reply_email(contact.reply_email) != contact.reply_email:
             LOG.e(
                 "Contact %s reply email is not normalized %s",
@@ -792,7 +782,7 @@ def sanity_check():
             )
 
     LOG.d("clean domain name")
-    for domain in CustomDomain.yield_per_query():
+    for domain in CustomDomain.iter_by_id():
         if domain.name and "\n" in domain.name:
             LOG.e("Domain %s name contain linebreak %s", domain, domain.name)
 
@@ -1102,10 +1092,24 @@ def get_alias_to_check_hibp(
         alias_query = alias_query.filter(
             Alias.flags.op("&")(Alias.FLAG_PARTNER_CREATED) == 0
         )
-    for alias in (
-        alias_query.order_by(Alias.id.asc()).enable_eagerloads(False).yield_per(500)
-    ):
-        yield alias
+    # Keyset pagination: yield_per's server-side cursor breaks on MySQL when
+    # the consumer writes to the DB between rows.
+    last_id = min_alias_id - 1
+    while True:
+        batch = (
+            alias_query.filter(Alias.id > last_id)
+            .order_by(Alias.id.asc())
+            .enable_eagerloads(False)
+            .limit(500)
+            .all()
+        )
+        if not batch:
+            return
+        for alias in batch:
+            yield alias
+        last_id = batch[-1].id
+        if len(batch) < 500:
+            return
 
 
 async def check_hibp():

@@ -8,7 +8,28 @@ from flask import testing, g, has_app_context
 os.environ["CONFIG"] = os.path.abspath(
     os.path.join(os.path.dirname(os.path.dirname(__file__)), "tests/test.env")
 )
-import sqlalchemy
+
+# Guardrail: the test suite must NEVER run against a non-test database
+# (e.g. a DB_URI exported in the shell pointing at production). Force-load
+# tests/test.env over any inherited env, then assert the target identity
+# BEFORE importing app.db (which builds the engine from config.DB_URI).
+from dotenv import load_dotenv as _load_dotenv
+
+_load_dotenv(os.environ["CONFIG"], override=True)
+
+from urllib.parse import urlparse as _urlparse
+
+_test_db_url = _urlparse(os.environ["DB_URI"])
+assert _test_db_url.path.lstrip("/") == "test", (
+    f"Refusing to run tests against database {_test_db_url.path!r}; "
+    "tests/test.env must target the local `test` database"
+)
+assert _test_db_url.hostname in (
+    "localhost",
+    "127.0.0.1",
+    "mysql",
+), f"Refusing to run tests against non-local DB host {_test_db_url.hostname!r}"
+
 
 from app.db import Session, engine
 
@@ -24,8 +45,6 @@ from app import pw_models
 # per call and accounted for most of the suite's runtime.
 pw_models.BCRYPT_ROUNDS = 4
 
-from psycopg import errors
-
 import pytest
 
 from server import create_app
@@ -38,17 +57,6 @@ app = create_app()
 app.config["TESTING"] = True
 app.config["WTF_CSRF_ENABLED"] = False
 app.config["SERVER_NAME"] = "sl.lan"
-
-# enable pg_trgm extension
-with engine.connect() as conn:
-    try:
-        conn.execute(sqlalchemy.text("DROP EXTENSION if exists pg_trgm"))
-        conn.execute(sqlalchemy.text("CREATE EXTENSION pg_trgm"))
-        conn.commit()
-    except sqlalchemy.exc.InternalError as e:
-        if isinstance(e.orig, errors.DependentObjectsStillExist):
-            print(">>> pg_trgm can't be dropped, ignore")
-        conn.rollback()
 
 add_sl_domains()
 add_proton_partner()

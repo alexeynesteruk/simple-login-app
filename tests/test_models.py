@@ -444,7 +444,6 @@ def test_sync_event_claim_dead_letter_skips_locked_rows():
 
     conn = engine.connect()
     try:
-        conn.execute(text("SET lock_timeout = '2s'"))
         # SQLAlchemy 2 autobegins a transaction: end it before starting ours
         conn.commit()
         trans = conn.begin()

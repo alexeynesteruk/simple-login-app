@@ -123,7 +123,7 @@ class CustomDomainSearchResult:
             return output
 
         domains = (
-            CustomDomain.filter(CustomDomain.domain.op("~")(query))
+            CustomDomain.filter(CustomDomain.domain.op("REGEXP")(query))
             .order_by(CustomDomain.id.desc())
             .limit(10)
             .all()

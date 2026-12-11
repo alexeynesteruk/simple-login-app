@@ -2,13 +2,12 @@ import argparse
 from enum import Enum
 from sys import argv, exit
 
-from app.config import EVENT_LISTENER_DB_URI
 from app.log import LOG
 from app.metrics_server import start_metrics_server_from_config
 from app.monitor_utils import send_version_event
 from events import event_debugger
 from events.runner import Runner
-from events.event_source import DeadLetterEventSource, PostgresEventSource
+from events.event_source import DeadLetterEventSource, PollingEventSource
 from events.event_sink import ConsoleEventSink, HttpEventSink
 
 _DEFAULT_MAX_RETRIES = 10
@@ -34,8 +33,8 @@ def main(mode: Mode, dry_run: bool, max_retries: int):
         source = DeadLetterEventSource(max_retries)
         service_name = "event_listener_dead_letter"
     elif mode == Mode.LISTENER:
-        LOG.i("Using PostgresEventSource")
-        source = PostgresEventSource(EVENT_LISTENER_DB_URI)
+        LOG.i("Using PollingEventSource")
+        source = PollingEventSource()
         service_name = "event_listener"
     else:
         raise ValueError(f"Invalid mode: {mode}")

@@ -379,11 +379,11 @@ def take_job(job: Job, taken_before_time: arrow.Arrow) -> bool:
         """
     )
     args = {
-        "taken_time": arrow.now().datetime,
+        "taken_time": arrow.utcnow().datetime,
         "job_id": job.id,
         "ready_state": JobState.ready.value,
         "taken_state": JobState.taken.value,
-        "taken_before_time": taken_before_time.datetime,
+        "taken_before_time": taken_before_time.to("utc").naive,
     }
     try:
         res = Session.execute(sql, args)

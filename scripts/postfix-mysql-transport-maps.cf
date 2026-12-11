@@ -1,0 +1,13 @@
+# Postfix mysql map: transport_maps (see docs/fork-and-deployment.md).
+# Install as /etc/postfix/mysql-transport-maps.cf with mode 0640 root:postfix
+# and reference it as proxy:mysql:/etc/postfix/mysql-transport-maps.cf.
+# Replace the host, credentials and service domain for the deployment.
+# Obtain the HeatWave CA bundle from the OCI console and install it at the
+# tls_CAfile path below before enabling verification.
+hosts = 10.0.1.187:3306
+user = sl_postfix
+password = __SL_POSTFIX_PASSWORD__
+dbname = simplelogin
+tls_CAfile = /etc/ssl/oci-mysql-ca.pem
+tls_verify_cert = yes
+query = SELECT 'smtp:127.0.0.1:20381' FROM custom_domain WHERE domain = '%s' AND verified=true UNION SELECT 'smtp:127.0.0.1:20381' WHERE '%s' = '31415926.xyz' LIMIT 1

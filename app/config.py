@@ -9,8 +9,6 @@ from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
-from app import pg_dialect
-
 ROOT_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 
 
@@ -247,14 +245,21 @@ if "DKIM_PRIVATE_KEY_PATH" in os.environ:
 
 
 # Database
-# Any PostgreSQL URI is accepted, e.g. the historical
-# postgresql://user:password@host:port/dbname, or with a driver such as
-# postgresql+psycopg2://...: see app/pg_dialect.py
+# MySQL URI (managed OCI MySQL HeatWave in production), e.g.
+# mysql://user:password@host:3306/dbname?ssl_ca=/path/ca.pem&ssl_check_hostname=true — any driver suffix
+# (mysql+pymysql://, mysql+mysqldb://, ...) is normalized to pymysql,
+# query params (TLS etc.) are preserved verbatim.
 
-# libpq-style URI, usable directly by psycopg.connect()
-RAW_DB_URI = pg_dialect.libpq_uri(os.environ["DB_URI"])
-# SQLAlchemy URI, using the psycopg (v3) driver through our dialect
-DB_URI = pg_dialect.sqlalchemy_uri(os.environ["DB_URI"])
+
+def _mysql_uri(uri: str) -> str:
+    rest = uri.split("://", 1)[1] if "://" in uri else uri
+    return f"mysql+pymysql://{rest}"
+
+
+# Raw (driverless-scheme) URI for direct DBAPI connects
+RAW_DB_URI = "mysql://" + _mysql_uri(os.environ["DB_URI"]).split("://", 1)[1]
+# SQLAlchemy URI, using the PyMySQL driver
+DB_URI = _mysql_uri(os.environ["DB_URI"])
 DB_CONN_NAME = os.environ.get("DB_CONN_NAME", "webapp")
 
 # Flask secret
@@ -771,12 +776,6 @@ def read_webhook_enabled_user_ids() -> Optional[List[int]]:
 
 
 EVENT_WEBHOOK_ENABLED_USER_IDS: Optional[List[int]] = read_webhook_enabled_user_ids()
-
-# Allow to define a different DB_URI for the event listener, in case we want to skip the connection pool
-# It defaults to the regular DB_URI in case it's needed
-EVENT_LISTENER_DB_URI = pg_dialect.libpq_uri(
-    os.environ.get("EVENT_LISTENER_DB_URI", RAW_DB_URI)
-)
 
 MAX_BOUNCES_1D = int(os.environ.get("MAX_BOUNCES_1D", 12))
 MAX_BOUNCES_1W = int(os.environ.get("MAX_BOUNCES_1W", 10))

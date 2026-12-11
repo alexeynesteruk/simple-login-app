@@ -9,7 +9,7 @@ from io import BytesIO
 from typing import List, Dict, Optional
 
 import arrow
-import sqlalchemy
+from sqlalchemy import func
 
 from app.constants import JobType
 from app.db import Session
@@ -173,7 +173,7 @@ class ExportUserDataJob:
             Session.query(Job)
             .filter(
                 Job.name == JobType.SEND_USER_REPORT.value,
-                Job.payload.op("->")("user_id").cast(sqlalchemy.TEXT)
+                func.json_unquote(func.json_extract(Job.payload, "$.user_id"))
                 == str(self._user.id),
                 Job.taken.is_(False),
                 Job.state == JobState.ready.value,

@@ -137,10 +137,11 @@ class SLModelView(sqla.ModelView, BaseAdminView):
         """Numeric-aware version of flask-admin's search.
 
         flask-admin casts *every* searchable column to text and matches it with
-        ILIKE '%term%'. On the user list that means searching an id runs
-        `CAST(users.id AS VARCHAR) ILIKE '%123%' OR CAST(users.email AS VARCHAR)
-        ILIKE '%123%'`, so both the list and the count query sequentially scan
-        the whole table.
+        LIKE '%term%'. On the user list that means searching an id runs
+        `CAST(users.id AS VARCHAR) LIKE '%123%' OR CAST(users.email AS VARCHAR)
+        LIKE '%123%'`, so both the list and the count query sequentially scan
+        the whole table. (MySQL LIKE is case-insensitive under the
+        utf8mb4_0900_ai_ci collation, so plain LIKE replaces PostgreSQL ILIKE.)
 
         Instead, when a term is a plain integer we compare the integer columns
         directly (indexed lookup) and skip the text columns for that term; when
@@ -181,8 +182,8 @@ class SLModelView(sqla.ModelView, BaseAdminView):
                         int_filter.append(column == term_as_int)
                         int_count_filter.append(count_column == term_as_int)
                 else:
-                    text_filter.append(cast(column, Unicode).ilike(stmt))
-                    text_count_filter.append(cast(count_column, Unicode).ilike(stmt))
+                    text_filter.append(cast(column, Unicode).like(stmt))
+                    text_count_filter.append(cast(count_column, Unicode).like(stmt))
 
             if term_as_int is None:
                 extra_filter = self._extra_text_search_filters(term)

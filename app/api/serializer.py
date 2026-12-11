@@ -125,9 +125,8 @@ def get_alias_infos_with_pagination(user, page_id=0, query=None) -> [AliasInfo]:
     )
 
     if query:
-        q = q.filter(
-            or_(Alias.email.ilike(f"%{query}%"), Alias.note.ilike(f"%{query}%"))
-        )
+        # MySQL LIKE is case-insensitive under the utf8mb4_0900_ai_ci collation.
+        q = q.filter(or_(Alias.email.like(f"%{query}%"), Alias.note.like(f"%{query}%")))
 
     q = q.limit(PAGE_LIMIT).offset(page_id * PAGE_LIMIT)
 
@@ -151,14 +150,15 @@ def get_alias_infos_with_pagination_v3(
     q = construct_alias_query(user)
 
     if query:
+        # MySQL LIKE is case-insensitive under the utf8mb4_0900_ai_ci collation.
+        # (FULLTEXT MATCH on note dropped: ngram boolean matching produces
+        # false positives vs the former PostgreSQL ts_vector semantics; the
+        # LIKE clauses cover substring search adequately at this scale.)
         q = q.filter(
             or_(
-                Alias.email.ilike(f"%{query}%"),
-                Alias.note.ilike(f"%{query}%"),
-                # can't use match() here as it uses to_tsquery that expected a tsquery input
-                # Alias.ts_vector.match(query),
-                Alias.ts_vector.op("@@")(func.plainto_tsquery("english", query)),
-                Alias.name.ilike(f"%{query}%"),
+                Alias.email.like(f"%{query}%"),
+                Alias.note.like(f"%{query}%"),
+                Alias.name.like(f"%{query}%"),
             )
         )
 
@@ -194,9 +194,14 @@ def get_alias_infos_with_pagination_v3(
     elif sort == "z2a":
         q = q.order_by(Alias.email.desc())
     else:
-        # default sorting
+        # default sorting. MySQL GREATEST() returns NULL if any argument is
+        # NULL (PostgreSQL ignores NULLs), so coalesce the log timestamp.
         q = q.order_by(Alias.pinned.desc())
-        q = q.order_by(func.greatest(Alias.created_at, EmailLog.created_at).desc())
+        q = q.order_by(
+            func.greatest(
+                Alias.created_at, func.coalesce(EmailLog.created_at, Alias.created_at)
+            ).desc()
+        )
 
     q = q.limit(page_limit).offset(page_id * page_size)
 
@@ -341,7 +346,7 @@ def construct_alias_query(user: User):
     where EmailLog/Contact are the alias's latest activity (via alias.last_email_log_id).
 
     The per-alias reply/block/forward counters are NOT computed here: aggregating them
-    in the same query forces Postgres to scan the email_log of *all* the user's aliases
+    in the same query forces MySQL to scan the email_log of *all* the user's aliases
     before LIMIT/OFFSET is applied. Use get_alias_activity_counts() on the selected page.
     """
     return (
