@@ -26,7 +26,7 @@ def upgrade():
             "created_at", sqlalchemy_utils.types.arrow.ArrowType(), nullable=False
         ),
         sa.Column("updated_at", sqlalchemy_utils.types.arrow.ArrowType(), nullable=True),
-        sa.Column("pattern", sa.String(length=512), nullable=False),
+        sa.Column("pattern", sa.String(length=255), nullable=False),
         sa.Column(
             "enabled", sa.Boolean(), server_default=sa.text("true"), nullable=False
         ),
