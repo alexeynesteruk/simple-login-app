@@ -35,7 +35,7 @@ def test_redis_storage_initialization(redis_app, monkeypatch, scheme):
 
     redis_services.initialize_redis_services(redis_app, uri)
 
-    factory.assert_called_once_with(uri)
+    factory.assert_called_once_with(uri, **redis_services.redis_storage_options(uri))
     assert isinstance(redis_app.session_interface, RedisSessionStore)
     assert redis_app.session_interface._redis_w is storage.storage
     assert redis_app.session_interface._redis_r is storage.storage
@@ -51,7 +51,7 @@ def test_sentinel_storage_initialization(redis_app, monkeypatch):
 
     redis_services.initialize_redis_services(redis_app, uri)
 
-    factory.assert_called_once_with(uri)
+    factory.assert_called_once_with(uri, **redis_services.redis_storage_options(uri))
     assert redis_app.session_interface._redis_w is storage.storage
     assert redis_app.session_interface._redis_r is storage.storage_slave
     assert parallel_limiter.lock_redis is storage
