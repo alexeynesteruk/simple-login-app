@@ -225,9 +225,9 @@ OLD_UNSUBSCRIBER = os.environ.get("OLD_UNSUBSCRIBER")
 DKIM_SELECTOR = os.environ.get("DKIM_SELECTOR", "dkim").strip() or "dkim"
 _dkim_selectors = [
     s.strip()
-    for s in os.environ.get(
-        "DKIM_VALID_SELECTORS_LIST", "dkim,dkim02,dkim03"
-    ).split(",")
+    for s in os.environ.get("DKIM_VALID_SELECTORS_LIST", "dkim,dkim02,dkim03").split(
+        ","
+    )
     if s.strip()
 ]
 # The signing selector must always be among the valid ones, and the
@@ -237,7 +237,7 @@ for _required in ("dkim", DKIM_SELECTOR):
     if _required not in _dkim_selectors:
         _dkim_selectors.append(_required)
 DKIM_VALID_SELECTORS_LIST = ",".join(_dkim_selectors)
-    
+
 DKIM_PRIVATE_KEY = None
 
 if "DKIM_PRIVATE_KEY_PATH" in os.environ:

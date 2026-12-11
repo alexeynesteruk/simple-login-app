@@ -17,8 +17,7 @@ from app.user_settings import CannotSetAlias, set_default_alias_domain
 def setting_to_dict(user: User):
     ret = {
         "notification": user.notification,
-        "alias_generator": AliasGeneratorEnum.get_name(user.alias_generator)
-        or "word",
+        "alias_generator": AliasGeneratorEnum.get_name(user.alias_generator) or "word",
         "random_alias_default_domain": user.default_random_alias_domain(),
         # return the default sender format (AT) in case user uses a non-supported sender format
         "sender_format": SenderFormatEnum.get_name(user.sender_format)

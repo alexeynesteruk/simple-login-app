@@ -11,17 +11,28 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = 'e3a9b6c4d1f2'
-down_revision = 'c17f7f073e1d'
+revision = "e3a9b6c4d1f2"
+down_revision = "c17f7f073e1d"
 branch_labels = None
 depends_on = None
 
 
 def upgrade():
     with op.get_context().autocommit_block():
-        op.create_index('ix_mailbox_verified_email_domain', 'mailbox', [sa.text("split_part(lower(email), '@', 2)")], unique=False, postgresql_where=sa.text('verified'), postgresql_concurrently=True)
+        op.create_index(
+            "ix_mailbox_verified_email_domain",
+            "mailbox",
+            [sa.text("split_part(lower(email), '@', 2)")],
+            unique=False,
+            postgresql_where=sa.text("verified"),
+            postgresql_concurrently=True,
+        )
 
 
 def downgrade():
     with op.get_context().autocommit_block():
-        op.drop_index('ix_mailbox_verified_email_domain', table_name='mailbox', postgresql_concurrently=True)
+        op.drop_index(
+            "ix_mailbox_verified_email_domain",
+            table_name="mailbox",
+            postgresql_concurrently=True,
+        )

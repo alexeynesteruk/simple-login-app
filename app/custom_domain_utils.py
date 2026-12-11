@@ -157,8 +157,6 @@ def can_blocked_domain_be_used(
         return None
 
 
-
-
 @dataclass
 class CustomDomainCreationCheck:
     """Outcome of the checks performed before creating a custom domain.
