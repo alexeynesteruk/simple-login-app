@@ -1,5 +1,4 @@
 import secrets
-import string
 
 import google.oauth2.credentials
 import googleapiclient.discovery
@@ -15,6 +14,7 @@ from app.config import (
     DISABLE_REGISTRATION,
     google_enabled,
     facebook_enabled,
+    ACTIVATION_CODE_NUM_DIGITS,
 )
 from app.dashboard.views.account_setting import send_reset_password_email
 from app.db import Session
@@ -152,7 +152,9 @@ def auth_register():
     Session.flush()
 
     # create activation code
-    code = "".join([str(secrets.choice(string.digits)) for _ in range(6)])
+    code = str(secrets.randbelow(10**ACTIVATION_CODE_NUM_DIGITS)).zfill(
+        ACTIVATION_CODE_NUM_DIGITS
+    )
     AccountActivation.create(user_id=user.id, code=code)
     Session.commit()
 
@@ -257,7 +259,9 @@ def auth_reactivate():
         Session.commit()
 
     # create activation code
-    code = "".join([str(secrets.choice(string.digits)) for _ in range(6)])
+    code = str(secrets.randbelow(10**ACTIVATION_CODE_NUM_DIGITS)).zfill(
+        ACTIVATION_CODE_NUM_DIGITS
+    )
     AccountActivation.create(user_id=user.id, code=code)
     Session.commit()
 

@@ -151,6 +151,9 @@ MAX_NB_EMAIL_OLD_FREE_PLAN = int(os.environ.get("MAX_NB_EMAIL_OLD_FREE_PLAN", 15
 MAX_NB_DIRECTORY = 50
 MAX_NB_SUBDOMAIN = 5
 
+# number of digits in mobile/API account activation codes
+ACTIVATION_CODE_NUM_DIGITS = 6
+
 ENFORCE_SPF = "ENFORCE_SPF" in os.environ
 
 # override postfix server locally
