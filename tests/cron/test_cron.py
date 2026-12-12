@@ -4,11 +4,15 @@ import cron
 from app.db import Session
 from app.mail_sender import mail_sender
 from app.models import (
+    Alias,
     CoinbaseSubscription,
     ApiToCookieToken,
     ApiKey,
+    Contact,
+    EmailLog,
     ManualSubscription,
     PartnerSubscription,
+    RefusedEmail,
     Subscription,
     User,
     PlanEnum,
@@ -16,6 +20,60 @@ from app.models import (
 )
 from app.user_audit_log_utils import UserAuditLogAction
 from tests.utils import create_new_user, create_partner_linked_user, random_token
+
+
+def test_delete_logs_drains_multiple_batches_and_keeps_recent_mail(
+    flask_client, monkeypatch
+):
+    monkeypatch.setattr(cron, "delete_refused_emails", lambda: None)
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    contact = Contact.create(
+        website_email=f"{random_token()}@example.com",
+        reply_email=f"{random_token()}@example.net",
+        user_id=user.id,
+        alias_id=alias.id,
+        flush=True,
+    )
+    now = arrow.utcnow()
+    fields = dict(user_id=user.id, alias_id=alias.id, contact_id=contact.id)
+    Session.execute(
+        EmailLog.__table__.insert(),
+        [dict(**fields, created_at=now.shift(days=-15)) for _ in range(501)],
+    )
+    recent = EmailLog.create(**fields, created_at=now.shift(days=-13), commit=True)
+    cron.delete_logs()
+    assert EmailLog.filter_by(contact_id=contact.id).all() == [recent]
+
+
+def test_delete_refused_emails_catches_up_after_missed_run(flask_client, monkeypatch):
+    user = create_new_user()
+    now = arrow.utcnow()
+    overdue = RefusedEmail.create(
+        user_id=user.id,
+        path=random_token(),
+        full_report_path=random_token(),
+        delete_at=now.shift(days=-2),
+    )
+    future = RefusedEmail.create(
+        user_id=user.id,
+        full_report_path=random_token(),
+        delete_at=now.shift(hours=12),
+        commit=True,
+    )
+    deleted = []
+
+    def remove(path):
+        deleted.append(path)
+        if path == overdue.path:
+            raise FileNotFoundError(path)
+
+    monkeypatch.setattr(cron.s3, "delete", remove)
+    cron.delete_refused_emails()
+    cron.delete_refused_emails()
+    assert overdue.deleted
+    assert not future.deleted
+    assert deleted == [overdue.path, overdue.full_report_path]
 
 
 def _stored_emails_for(user: User) -> list:

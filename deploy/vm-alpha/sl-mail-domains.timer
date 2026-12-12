@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh SimpleLogin mail routes every two minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

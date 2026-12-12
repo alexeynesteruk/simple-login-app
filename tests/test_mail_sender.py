@@ -362,6 +362,71 @@ def test_failed_resend_does_not_delete_file():
         config.NOT_SEND_EMAIL = True
 
 
+@pytest.mark.parametrize("recovers", [True, False])
+def test_saved_mail_recovery_and_terminal_failure(tmp_path, monkeypatch, recovers):
+    monkeypatch.setattr(config, "SAVE_UNSENT_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "UNSENT_EMAIL_STORAGE", "fs")
+    monkeypatch.setattr(config, "NOT_SEND_EMAIL", False)
+    monkeypatch.setattr(config, "POSTFIX_SERVERS", ["localhost"])
+    monkeypatch.setattr(config, "POSTFIX_BACKUP_SERVERS", [])
+    request = create_dummy_send_request()
+    with (
+        mock.patch.object(
+            mail_sender,
+            "_MailSender__send_to_server",
+            side_effect=ConnectionRefusedError(),
+        ) as submit,
+        mock.patch("app.mail_sender.time.sleep"),
+    ):
+        assert not mail_sender.send(request, 0)
+        (saved,) = tmp_path.glob("*.sendrequest")
+        for count in (1, 2):
+            load_unsent_mails_from_fs_and_resend()
+            assert SendRequest.load_from_file(saved).retries == count
+        if recovers:
+            submit.side_effect = None
+            submit.return_value = True
+        load_unsent_mails_from_fs_and_resend()
+        assert not saved.exists()
+        if recovers:
+            assert not list(tmp_path.iterdir())
+            compare_send_requests(request, submit.call_args.args[2])
+        else:
+            (archived,) = (tmp_path / "failed").glob("*.sendrequest")
+            compare_send_requests(request, SendRequest.load_from_file(archived))
+        submit.reset_mock()
+        load_unsent_mails_from_fs_and_resend()
+        submit.assert_not_called()
+
+
+def test_failed_archive_preserves_only_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "SAVE_UNSENT_DIR", str(tmp_path))
+    request = create_dummy_send_request()
+    request.retries = 2
+    request.save_request_to_unsent_dir()
+    (saved,) = tmp_path.glob("*.sendrequest")
+    original = saved.read_bytes()
+    (tmp_path / "failed").touch()  # simulate an unusable archive directory
+    with mock.patch.object(mail_sender, "send", return_value=False):
+        with pytest.raises(OSError):
+            load_unsent_mails_from_fs_and_resend()
+    assert saved.read_bytes() == original
+
+
+def test_interrupted_retry_write_preserves_original(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "SAVE_UNSENT_DIR", str(tmp_path))
+    request = create_dummy_send_request()
+    request.save_request_to_unsent_dir()
+    (saved,) = tmp_path.glob("*.sendrequest")
+    original = saved.read_bytes()
+    request.retries = 1
+    with mock.patch("app.mail_sender.os.replace", side_effect=OSError("full")):
+        with pytest.raises(OSError):
+            request.save_request_to_file(str(saved))
+    assert saved.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [saved]
+
+
 @mail_sender.store_emails_test_decorator
 def test_ok_mail_does_not_generate_unsent_file():
     with tempfile.TemporaryDirectory() as temp_dir:

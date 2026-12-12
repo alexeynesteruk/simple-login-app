@@ -46,6 +46,15 @@ def test_mysql_uri_normalization(db_uri, expected):
     assert _mysql_uri(db_uri) == expected
 
 
+@pytest.mark.parametrize(
+    "uri", ["postgresql://user:secret@host/db", "host/db", "mysql://"]
+)
+def test_invalid_database_uri_is_rejected_without_echoing_credentials(uri):
+    with pytest.raises(ValueError, match="DB_URI must be a MySQL URL") as exc:
+        config._mysql_uri(uri)
+    assert uri not in str(exc.value)
+
+
 @pytest.mark.parametrize("db_uri,expected", URIS)
 def test_sqlalchemy_uri_keeps_every_component(db_uri, expected):
     from app.config import _mysql_uri

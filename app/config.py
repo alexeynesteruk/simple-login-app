@@ -252,14 +252,15 @@ if "DKIM_PRIVATE_KEY_PATH" in os.environ:
 
 
 def _mysql_uri(uri: str) -> str:
-    rest = uri.split("://", 1)[1] if "://" in uri else uri
+    scheme, separator, rest = uri.partition("://")
+    if scheme.partition("+")[0].lower() != "mysql" or not separator or not rest:
+        raise ValueError("DB_URI must be a MySQL URL for this fork")
     return f"mysql+pymysql://{rest}"
 
 
-# Raw (driverless-scheme) URI for direct DBAPI connects
-RAW_DB_URI = "mysql://" + _mysql_uri(os.environ["DB_URI"]).split("://", 1)[1]
 # SQLAlchemy URI, using the PyMySQL driver
 DB_URI = _mysql_uri(os.environ["DB_URI"])
+RAW_DB_URI = "mysql://" + DB_URI.split("://", 1)[1]
 DB_CONN_NAME = os.environ.get("DB_CONN_NAME", "webapp")
 
 # Flask secret

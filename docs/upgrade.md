@@ -1,3 +1,5 @@
+> **Legacy upstream PostgreSQL instructions.** For this fork use the [MySQL migration and deployment runbook](fork-and-deployment.md).
+
 Upgrading SimpleLogin usually consists of simply pulling the latest version, stop & re-run SimpleLogin containers: *sl-migration*, *sl-app* and *sl-email*. It's not necessary to restart *sl-db* as it uses Postgres image.
 
 No emails or any data is lost in the upgrade process. The same process is by the way used by the SimpleLogin SaaS version which is deployed several times per day.

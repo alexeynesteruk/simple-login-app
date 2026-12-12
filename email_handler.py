@@ -53,7 +53,6 @@ from email_validator import validate_email, EmailNotValidError
 from flanker.addresslib import address
 from flanker.addresslib.address import EmailAddress
 from sl_pgp import PgpContext
-from sqlalchemy.exc import IntegrityError
 
 from app import pgp_utils, s3, config, contact_utils, metrics
 from app.alias_utils import (
@@ -198,15 +197,16 @@ def get_or_create_contact(
             )
             contact_email = mail_from
 
-    # Normalize sender address to lowercase so blacklist patterns are easy to write.
-    sanitized_contact_email = sanitize_email(contact_email)
-
-    # If a Contact already exists and is NOT blocked, it takes precedence over the blacklist.
-    # This allows users to "whitelist" a specific sender by manually creating/enabling a Contact.
-    existing_contact = Contact.get_by(
-        alias_id=alias.id,
-        website_email=sanitized_contact_email,
-    )
+    # Contacts can differ only in local-part case and have different reverse
+    # aliases or block settings. Prefer the exact address, falling back to
+    # previously lowercased contacts when there is no exact match.
+    contact_email = sanitize_email(contact_email, not_lower=True)
+    lower_email = contact_email.lower()
+    existing_contact = Contact.get_by(alias_id=alias.id, website_email=contact_email)
+    if existing_contact is None and lower_email != contact_email:
+        existing_contact = Contact.get_by(alias_id=alias.id, website_email=lower_email)
+        if existing_contact is not None:
+            contact_email = existing_contact.website_email
 
     block_forward = False
     if existing_contact is None:
@@ -214,19 +214,19 @@ def get_or_create_contact(
         # Otherwise an auto-created contact could allow subsequent emails to bypass the blacklist.
         block_forward = is_sender_blocked_for_user(
             alias.user_id,
-            candidates=[mail_from, sanitized_contact_email],
+            candidates=[mail_from, lower_email],
         )
 
     if block_forward:
         LOG.i(
             "Sender matched sender blacklist (global or user); creating disabled contact: mail_from=%s header_from=%s alias=%s",
             mail_from,
-            sanitized_contact_email,
+            contact_email,
             alias,
         )
 
     contact_result = contact_utils.create_contact(
-        email=sanitized_contact_email,
+        email=contact_email,
         alias=alias,
         name=contact_name,
         mail_from=mail_from,
@@ -1181,8 +1181,11 @@ def handle_reply(
         return False, dmarc_delivery_status
 
     # Anti-spoofing
+    from_headers = msg.get_all(headers.FROM, [])
     mailbox, used_header_fallback = get_mailbox_for_reply_phase(
-        envelope.mail_from, get_header_unicode(msg[headers.FROM]), alias
+        envelope.mail_from,
+        str(from_headers[0]) if len(from_headers) == 1 else "",
+        alias,
     )
     if not mailbox:
         if alias.disable_email_spoofing_check:
@@ -1353,8 +1356,6 @@ def handle_reply(
             # return 421 so the client can retry later
             return False, status.E402
 
-    Session.commit()
-
     recipient_name = get_alias_recipient_name(alias)
     if recipient_name.message:
         LOG.d(recipient_name.message)
@@ -1489,7 +1490,7 @@ Email sent on behalf of alias {alias.email} using mailbox {mailbox.email}""",
 
     # add DKIM as the email is sent from alias
     if should_add_dkim_signature(alias_domain):
-        add_dkim_signature(msg, alias_domain)
+        add_dkim_signature(notif, alias_domain)
 
     # this notif is considered transactional email
     other_mb_email = other_mb.email
@@ -1529,42 +1530,32 @@ def replace_original_message_id(alias: Alias, email_log: EmailLog, msg: Message)
     Replace original Message-ID by SL-Message-ID during the reply phase
     for "message-id", "References" and "In-Reply-To" headers
     """
-    original_message_id = msg[headers.MESSAGE_ID]
-    if original_message_id:
-        matching = MessageIDMatching.get_by(original_message_id=original_message_id)
-        # can happen when a user replies to multiple recipient from their alias
-        # a SL Message_id will be created for the first recipient
-        # it should be reused for other recipients
-        if matching:
-            sl_message_id = matching.sl_message_id
-            LOG.d("reuse the sl_message_id %s", sl_message_id)
-        else:
-            sl_message_id = make_msgid(
-                str(email_log.id), get_email_domain_part(alias.email)
-            )
-            LOG.d("create a new sl_message_id %s", sl_message_id)
-            try:
-                MessageIDMatching.create(
-                    sl_message_id=sl_message_id,
-                    original_message_id=original_message_id,
-                    email_log_id=email_log.id,
-                    commit=True,
-                )
-            except IntegrityError:
-                LOG.w(
-                    "another matching with original_message_id %s was created in the mean time",
-                    original_message_id,
-                )
-                Session.rollback()
-                matching = MessageIDMatching.get_by(
-                    original_message_id=original_message_id
-                )
-                sl_message_id = matching.sl_message_id
-    else:
+    original_message_id = str(msg[headers.MESSAGE_ID] or "")
+    user_id = email_log.user_id
+    sl_message_id = None
+    # Mask missing and oversized IDs too, without trying to store a value
+    # that would exceed the original_message_id column.
+    can_map = 0 < len(original_message_id) <= 1024
+    if can_map:
+        # Concurrent deliveries of a multi-recipient reply must reuse one
+        # mapping. Lock the owner before the first consistent read in a fresh
+        # MySQL transaction, so it includes any preceding writer's commit.
+        Session.commit()
+        Session.query(User.id).filter(User.id == user_id).with_for_update().one()
+        sl_message_id = _get_sl_message_id_matchings_for_user(
+            [original_message_id], user_id
+        ).get(original_message_id)
+
+    if not sl_message_id:
         sl_message_id = make_msgid(
             str(email_log.id), get_email_domain_part(alias.email)
         )
-        LOG.d("no original_message_id, create a new sl_message_id %s", sl_message_id)
+        if can_map:
+            MessageIDMatching.create(
+                sl_message_id=sl_message_id,
+                original_message_id=original_message_id,
+                email_log_id=email_log.id,
+            )
 
     del msg[headers.MESSAGE_ID]
     msg[headers.MESSAGE_ID] = sl_message_id
@@ -1578,7 +1569,7 @@ def replace_original_message_id(alias: Alias, email_log: EmailLog, msg: Message)
     references = str(msg[headers.REFERENCES]).split() if msg[headers.REFERENCES] else []
 
     candidates = list(set(references + in_reply_to))
-    sl_message_ids = _get_sl_message_id_matchings_for_user(candidates, alias.user_id)
+    sl_message_ids = _get_sl_message_id_matchings_for_user(candidates, user_id)
 
     if any(message_id in sl_message_ids for message_id in in_reply_to):
         LOG.d("replace original message id by SL one in in-reply-to header")
@@ -2216,23 +2207,17 @@ def handle(envelope: Envelope, msg: Message) -> str:
     )
 
     # region mail_from or from_header is a reverse alias which should never happen
-    email_sent_from_reverse_alias = False
     contact = Contact.get_by(reply_email=mail_from)
-    if contact:
-        email_sent_from_reverse_alias = True
-
-    from_header = get_header_unicode(msg[headers.FROM])
-    if from_header:
+    if not contact and msg[headers.FROM]:
+        from_header = get_header_unicode(msg[headers.FROM])
         try:
             _, from_header_address = parse_full_address(from_header)
         except ValueError:
             LOG.w("cannot parse the From header %s", from_header)
         else:
             contact = Contact.get_by(reply_email=from_header_address)
-            if contact:
-                email_sent_from_reverse_alias = True
 
-    if email_sent_from_reverse_alias:
+    if contact:
         LOG.w(f"email sent from reverse alias {contact} {contact.alias} {contact.user}")
         user = contact.user
         send_email_at_most_times(

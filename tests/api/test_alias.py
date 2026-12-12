@@ -1,9 +1,11 @@
 import arrow
+import pytest
 from flask import url_for
 
 # Need to import directly from config to allow modification from the tests
 from app import config
 from app.alias_delete import move_alias_to_trash
+from app.alias_suffix import get_alias_suffixes
 from app.db import Session
 from app.email_utils import is_reverse_alias
 from app.models import (
@@ -13,7 +15,7 @@ from app.models import (
     EmailLog,
     Mailbox,
     AliasDeleteReason,
-    ApiKey,
+    UserAliasDeleteAction,
 )
 from tests.api.utils import get_new_user_and_api_key
 from tests.utils import login, random_domain
@@ -735,35 +737,88 @@ def test_get_aliases_does_not_return_trashed_aliases(flask_client):
     assert aliases[0]["id"] == newsletter_alias_id
 
 
-def test_cannot_create_alias_with_admin_disabled_mailbox_via_api(flask_client):
-    """Test that API blocks creation of aliases with admin-disabled mailboxes"""
+@pytest.mark.parametrize("state", ["admin_disabled", "missing"])
+def test_alias_creation_requires_usable_default_mailbox(flask_client, state):
     user = login(flask_client)
-    api_key = ApiKey.create(user_id=user.id, name="test")
-    Session.commit()
-
-    # Create and admin-disable a mailbox
-    mb = Mailbox.create(user_id=user.id, email="disabled@gmail.com", verified=True)
-    Session.commit()
-    mb.flags = (mb.flags or 0) | Mailbox.FLAG_ADMIN_DISABLED
-    Session.commit()
-
-    # Try to create alias with admin-disabled mailbox
-    r = flask_client.post(
-        "/api/aliases/random/new",
-        headers={"Authentication": api_key.code},
-        json={"mailbox_ids": [mb.id]},
-    )
-
-    # Should fail since the mailbox validation in alias creation should catch this
-    # The exact error depends on how the API handles it
-    # It might succeed in creating but fail to assign the mailbox
-    # or it might validate and reject
-    # Let's check what happens
-    if r.status_code == 201:
-        # If alias was created, verify the admin-disabled mailbox was not assigned
-        alias_id = r.json["id"]
-        alias = Alias.get(alias_id)
-        assert mb not in alias.mailboxes
+    if state == "admin_disabled":
+        user.default_mailbox.flags |= Mailbox.FLAG_ADMIN_DISABLED
     else:
-        # Alias creation was blocked
-        assert r.status_code >= 400
+        user.default_mailbox_id = None
+    Session.commit()
+
+    count = Alias.filter_by(user_id=user.id).count()
+    response = flask_client.post(url_for("api.new_random_alias"))
+    assert response.status_code == 400
+    response = flask_client.post(
+        url_for("api.new_custom_alias_v2"),
+        json={
+            "alias_prefix": "prefix",
+            "signed_suffix": get_alias_suffixes(user)[0].signed_suffix,
+        },
+    )
+    assert response.status_code == 400
+    assert Alias.filter_by(user_id=user.id).count() == count
+
+
+def test_toggle_does_not_enable_alias_in_trash(flask_client):
+    user = login(flask_client)
+    alias = Alias.create_new_random(user)
+    move_alias_to_trash(alias, user, commit=True)
+    response = flask_client.post(url_for("api.toggle_alias", alias_id=alias.id))
+    assert response.status_code == 403
+    Session.refresh(alias)
+    assert alias.is_trashed()
+    assert not alias.enabled
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"mailbox_id": None},
+        {"mailbox_ids": "123"},
+        {"name": 123},
+        {"note": ["not text"]},
+        {"note": "😅" * 16384},
+        {"pinned": "false"},
+        {"disable_pgp": None},
+    ],
+)
+def test_invalid_alias_updates_return_client_error(flask_client, payload):
+    user = login(flask_client)
+    alias = Alias.create_new_random(user)
+    Session.commit()
+    response = flask_client.put(
+        url_for("api.update_alias", alias_id=alias.id), json=payload
+    )
+    assert response.status_code == 400
+
+
+def test_repeated_api_delete_preserves_trash(flask_client):
+    user = login(flask_client)
+    user.alias_delete_action = UserAliasDeleteAction.MoveToTrash
+    alias = Alias.create_new_random(user)
+    Session.commit()
+    alias_id = alias.id
+    url = url_for("api.delete_alias", alias_id=alias_id)
+
+    assert flask_client.delete(url).status_code == 200
+    delete_on = Alias.get(alias_id).delete_on
+    assert delete_on is not None
+    assert flask_client.delete(url).status_code == 200
+    assert Alias.get(alias_id).delete_on == delete_on
+    assert flask_client.put(url, json={"name": "stale edit"}).status_code == 403
+
+
+@pytest.mark.parametrize("endpoint", ["api.get_aliases", "api.get_aliases_v2"])
+@pytest.mark.parametrize(
+    ("page", "body"),
+    [(-1, {}), (10**30, {}), (0, ["invalid"]), (0, {"query": 2})],
+)
+def test_invalid_alias_list_params(flask_client, endpoint, page, body):
+    _, key = get_new_user_and_api_key()
+    response = flask_client.post(
+        url_for(endpoint, page_id=page),
+        json=body,
+        headers={"Authentication": key.code},
+    )
+    assert response.status_code == 400

@@ -1,10 +1,11 @@
-# Using Gmail as SMTP relay to send email from SimpleLogin
+# Optional Gmail SMTP relay
 
-###### port 25 blocked by ISP...?
+If your ISP blocks outbound port 25, you can configure Postfix to submit
+mail through Gmail on port 587. VM-alpha uses
+[direct delivery](fork-and-deployment.md#mail-routing-on-alpha).
+Leave its `relayhost` empty.
 
-> you can use postfix with a Gmail SMTP relay... So Postfix will send on port 587.
-
-## How to:
+## Setup
 
 - create a Gmail account
 - set MFA
@@ -149,10 +150,10 @@ relayhost = [smtp.gmail.com]:587
 => nano /simplelogin.env
 ```
 # WebApp URL
-URL=http://app.mydomain.com
+URL=https://app.mydomain.com
 
 # domain used to create alias
-EMAIL_DOMAIN=mydomaine.com
+EMAIL_DOMAIN=mydomain.com
 
 # transactional email is sent from this email address
 SUPPORT_EMAIL=support@mydomain.com
@@ -168,7 +169,7 @@ DISABLE_ALIAS_SUFFIX=1
 DKIM_PRIVATE_KEY_PATH=/dkim.key
 
 # DB Connection
-DB_URI=postgresql://mysqluser:mysqlpassword@sl-db:5432/simplelogin
+DB_URI=mysql+pymysql://myuser:mypassword@sl-db:3306/simplelogin
 
 FLASK_SECRET=SomeThing_Secret
 
@@ -189,16 +190,10 @@ ENFORCE_SPF=true
 
 => docker restart sl-email
 
-=> reboot
+To check delivery, inspect the Postfix queue and logs. Keep queued messages
+for retry while troubleshooting.
 
-> for debug:
->
-> view system logs => tail -f /var/log/syslog
->
-> view postfix logs => tail -f /var/log/mail.log
->
-> view postfix queue => mailq
->
-> delete postfix queue => postsuper -d ALL
-
-;-)
+```bash
+mailq
+tail -n 100 /var/log/mail.log
+```

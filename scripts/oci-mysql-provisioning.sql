@@ -1,35 +1,36 @@
+-- Substitute the private source IPv4 address of VM-alpha for __SL_VM_PRIVATE_IP__.
 -- OCI MySQL HeatWave provisioning for SimpleLogin (run as the managed
 -- instance administrator; passwords are supplied by the operator and must
 -- never be committed).
 --
 -- Prerequisites that cannot be expressed in SQL:
---   * Add an NSG/security-list ingress rule allowing TCP 3306 from the
---     rescue-instance VNIC (the host presents as 10.0.1.213 after NAT) to
---     the MySQL private endpoint only.
+--   * Reuse VM-alpha's private connection to the shared HeatWave endpoint.
+--     Keep other applications' access intact. Never expose 3306 publicly.
 --   * Confirm the endpoint accepts TLS and obtain its CA bundle for
---     PyMySQL ssl_ca + ssl_check_hostname on the application and tls_CAfile + tls_verify_cert on Postfix.
+--     the application and the local Postfix domain sync service.
 
 CREATE DATABASE IF NOT EXISTS simplelogin
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
 
-CREATE USER IF NOT EXISTS 'sl_app'@'%' IDENTIFIED BY '__SL_APP_PASSWORD__';
+CREATE USER IF NOT EXISTS 'sl_app'@'%' IDENTIFIED BY '__SL_APP_PASSWORD__' REQUIRE SSL;
 ALTER USER 'sl_app'@'%'
-  WITH MAX_USER_CONNECTIONS 60
+  REQUIRE SSL
+  WITH MAX_USER_CONNECTIONS 50
   PASSWORD EXPIRE NEVER
   ACCOUNT UNLOCK;
 GRANT ALL PRIVILEGES ON simplelogin.* TO 'sl_app'@'%';
 
-CREATE USER IF NOT EXISTS 'sl_postfix'@'%' IDENTIFIED BY '__SL_POSTFIX_PASSWORD__';
-ALTER USER 'sl_postfix'@'%'
+CREATE USER IF NOT EXISTS 'sl_postfix'@'__SL_VM_PRIVATE_IP__' IDENTIFIED BY '__SL_POSTFIX_PASSWORD__' REQUIRE SSL;
+ALTER USER 'sl_postfix'@'__SL_VM_PRIVATE_IP__'
+  REQUIRE SSL
   WITH MAX_USER_CONNECTIONS 10
   PASSWORD EXPIRE NEVER
   ACCOUNT UNLOCK;
-GRANT SELECT ON simplelogin.custom_domain TO 'sl_postfix'@'%';
-
-FLUSH PRIVILEGES;
+-- After the transform creates the tables, run scripts/oci-mysql-postfix-grant.sql.
+-- MySQL rejects a table-level SELECT grant before custom_domain exists.
 
 -- Verification (run as administrator):
 -- SHOW GRANTS FOR 'sl_app'@'%';
--- SHOW GRANTS FOR 'sl_postfix'@'%';
+-- SHOW GRANTS FOR 'sl_postfix'@'__SL_VM_PRIVATE_IP__';
 -- Negative checks as sl_app: SELECTs against costco/anki/mcp_* must fail.

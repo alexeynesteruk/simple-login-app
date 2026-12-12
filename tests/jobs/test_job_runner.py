@@ -1,8 +1,54 @@
+import arrow
+import pytest
+
+import job_runner
 from app import config
 from app.db import Session
 from job_runner import get_jobs_to_run
 from app.models import Job, JobPriority, JobState
-import arrow
+
+
+@pytest.mark.parametrize(
+    ("attempts", "expected_state"),
+    [
+        (config.JOB_MAX_ATTEMPTS - 2, JobState.taken),
+        (config.JOB_MAX_ATTEMPTS - 1, JobState.error),
+    ],
+)
+def test_worker_counts_claim_once_and_rolls_back_job_changes(
+    flask_client, monkeypatch, attempts, expected_state
+):
+    Job.filter().delete()
+    job_id = Job.create(name="original", attempts=attempts, commit=True).id
+
+    def fail(job):
+        job.name = "partial"
+        Session.flush()
+        raise RuntimeError("job failed")
+
+    monkeypatch.setattr(job_runner, "process_job", fail)
+    monkeypatch.setattr(job_runner.time, "sleep", lambda _: None)
+    job_runner.execute()
+    job = Job.get(job_id)
+    assert job.name == "original"
+    assert job.attempts == attempts + 1
+    assert job.state == expected_state.value
+
+
+def test_job_flush_failure_does_not_block_next_job(flask_client, monkeypatch):
+    Job.filter().delete()
+    failed_id = Job.create(name="fail", priority=JobPriority.High, flush=True).id
+    success_id = Job.create(name="success", commit=True).id
+
+    def process(job):
+        if job.id == failed_id:
+            job.name = None  # violates the NOT NULL constraint
+            Session.flush()
+
+    monkeypatch.setattr(job_runner, "process_job", process)
+    job_runner.execute()
+    assert Job.get(failed_id).state == JobState.taken.value
+    assert Job.get(success_id).state == JobState.done.value
 
 
 def test_get_jobs_to_run(flask_client):

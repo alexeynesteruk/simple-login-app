@@ -3,17 +3,19 @@ from dataclasses import dataclass
 from flask import render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 
-from app import alias_utils, parallel_limiter, alias_delete
+from app import parallel_limiter
+from app.alias_mailbox_utils import has_usable_default_mailbox
+from app.api.alias_validation import valid_alias_page
 from app.api.serializer import get_alias_infos_with_pagination_v3, get_alias_info_v3
 from app.config import ALIAS_LIMIT, PAGE_LIMIT
 from app.contact_utils import contact_toggle_block
 from app.dashboard.base import dashboard_bp
+from app.dashboard.views.alias_detail import handle_alias_action
 from app.db import Session
 from app.extensions import limiter
 from app.log import LOG
 from app.models import (
     Alias,
-    AliasDeleteReason,
     AliasGeneratorEnum,
     User,
     EmailLog,
@@ -71,12 +73,9 @@ def index():
     sort = request.args.get("sort") or ""
     alias_filter = request.args.get("filter") or ""
 
-    page = 0
-    if request.args.get("page"):
-        try:
-            page = int(request.args.get("page"))
-        except ValueError:
-            pass
+    page = request.args.get("page", type=int)
+    if not valid_alias_page(page):
+        page = 0
 
     highlight_alias_id = None
     if request.args.get("highlight_alias_id"):
@@ -101,9 +100,13 @@ def index():
 
         elif request.form.get("form-name") == "create-random-email":
             if current_user.can_create_new_alias():
-                scheme = int(
-                    request.form.get("generator_scheme") or current_user.alias_generator
-                )
+                if not has_usable_default_mailbox(current_user):
+                    flash(
+                        "Select an active default mailbox before creating an alias",
+                        "warning",
+                    )
+                    return redirect(request.url)
+                scheme = request.form.get("generator_scheme", type=int)
                 if not scheme or not AliasGeneratorEnum.has_value(scheme):
                     scheme = current_user.alias_generator
                 alias = Alias.create_new_random(user=current_user, scheme=scheme)
@@ -130,12 +133,12 @@ def index():
         elif request.form.get("form-name") in ("delete-alias", "disable-alias"):
             try:
                 alias_id = int(request.form.get("alias-id"))
-            except ValueError:
+            except (TypeError, ValueError):
                 flash("unknown error", "error")
                 return redirect(request.url)
 
             alias: Alias = Alias.get(alias_id)
-            if not alias or alias.user_id != current_user.id:
+            if not alias or alias.user_id != current_user.id or alias.is_trashed():
                 flash("Unknown error, sorry for the inconvenience", "error")
                 return redirect(
                     url_for(
@@ -146,27 +149,7 @@ def index():
                     )
                 )
 
-            if request.form.get("form-name") == "delete-alias":
-                LOG.i(f"User {current_user} requested deletion of alias {alias}")
-                email = alias.email
-                alias_delete.delete_alias(
-                    alias, current_user, AliasDeleteReason.ManualAction, commit=True
-                )
-                if (
-                    current_user.alias_delete_action
-                    == UserAliasDeleteAction.MoveToTrash
-                ):
-                    msg = f"Alias {email} has been moved to the trash"
-                else:
-                    msg = f"Alias {email} has been deleted"
-
-                flash(msg, "success")
-            elif request.form.get("form-name") == "disable-alias":
-                alias_utils.change_alias_status(
-                    alias, enabled=False, message="Set enabled=False from dashboard"
-                )
-                Session.commit()
-                flash(f"Alias {alias.email} has been disabled", "success")
+            handle_alias_action(alias, request.form.get("form-name"))
 
         return redirect(
             url_for(
@@ -192,12 +175,18 @@ def index():
     stats = get_stats(current_user)
 
     mailbox_id = None
-    if alias_filter and alias_filter.startswith("mailbox:"):
-        mailbox_id = int(alias_filter[len("mailbox:") :])
-
     directory_id = None
-    if alias_filter and alias_filter.startswith("directory:"):
-        directory_id = int(alias_filter[len("directory:") :])
+    kind, _, value = alias_filter.partition(":")
+    if kind in ("mailbox", "directory"):
+        try:
+            filter_id = int(value)
+        except ValueError:
+            alias_filter = ""
+        else:
+            if kind == "mailbox":
+                mailbox_id = filter_id
+            else:
+                directory_id = filter_id
 
     alias_infos = get_alias_infos_with_pagination_v3(
         current_user,

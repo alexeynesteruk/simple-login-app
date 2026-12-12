@@ -4,6 +4,7 @@ from flask import url_for
 from flask.testing import FlaskClient
 
 from app import config
+from app.alias_delete import move_alias_to_trash
 from app.config import EMAIL_DOMAIN, MAX_NB_EMAIL_FREE_PLAN
 from app.db import Session
 from app.models import Alias, CustomDomain, AliasUsedOn
@@ -177,3 +178,29 @@ def is_valid_uuid(val):
         return True
     except ValueError:
         return False
+
+
+def test_hostname_does_not_reuse_a_trashed_alias(flask_client, monkeypatch):
+    monkeypatch.setattr(config, "DISABLE_ALIAS_SUFFIX", True)
+    user = login(flask_client)
+    user.include_website_in_one_click_alias = True
+    url = url_for("api.new_random_alias", hostname="www.test.com")
+    response = flask_client.post(url)
+    alias = Alias.get(response.json["id"])
+    move_alias_to_trash(alias, user, commit=True)
+    assert alias.is_trashed()
+
+    response = flask_client.post(url)
+    assert response.status_code == 201
+    assert response.json["id"] != alias.id
+    assert response.json["enabled"]
+
+
+def test_long_hostname_does_not_leave_an_alias_after_error(flask_client):
+    user = login(flask_client)
+    before = Alias.filter_by(user_id=user.id).count()
+    response = flask_client.post(
+        url_for("api.new_random_alias", hostname="x." * 126 + "test.com")
+    )
+    assert response.status_code == 400
+    assert Alias.filter_by(user_id=user.id).count() == before

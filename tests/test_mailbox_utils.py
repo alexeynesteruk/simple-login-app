@@ -536,6 +536,12 @@ def test_get_mailbox_from_mail_from_coming_from_header_if_domain_is_aligned(
     assert mb.email == mail_from
     assert used_header_fallback is True
 
+    mb, used_header_fallback = get_mailbox_for_reply_phase(
+        envelope_from, f"{mail_from}, second@{domain}", alias
+    )
+    assert mb is None
+    assert used_header_fallback is False
+
 
 def test_get_mailbox_from_mail_from_coming_from_header_if_domain_is_not_aligned(
     flask_client,

@@ -1,0 +1,56 @@
+<script src="/static/js/index.js?v=1"></script>
+<script>
+  function confirmDeleteAlias() {
+      let that = $(this);
+      let alias = that.data("alias-email");
+      let aliasDomainTrashUrl = that.data("custom-domain-trash-url");
+
+      let userAliasDeleteAction = "{{ current_user.alias_delete_action.name }}";
+      let title = `Delete ${alias}`;
+      let message = `Maybe you want to disable the alias instead? Please note once deleted, it <b>can't</b> be restored.`;
+      let buttonText = "Delete it, I don't need it anymore";
+
+      if (userAliasDeleteAction === "{{ UserAliasDeleteAction.MoveToTrash.name }}") {
+          title = `Delete ${alias}`
+          message = `Maybe you want to disable the alias instead so you can easily enable it when needed.`;
+          buttonText = "Move to Trash";
+      }
+
+      if (aliasDomainTrashUrl !== undefined) {
+          message = `Maybe you want to disable the alias instead? When it's deleted, it's moved to the domain
+          <a href="${aliasDomainTrashUrl}">trash</a>`;
+      }
+
+      bootbox.dialog({
+          title: title,
+          message: message,
+          size: 'large',
+          onEscape: true,
+          backdrop: true,
+          buttons: {
+              disable: {
+                  label: 'Disable it',
+                  className: 'btn-primary',
+                  callback: function () {
+                      that.closest("form").find('input[name="form-name"]').val("disable-alias");
+                      that.closest("form").submit();
+                  }
+              },
+
+              delete: {
+                  label: buttonText,
+                  className: 'btn-outline-danger',
+                  callback: function () {
+                      that.closest("form").submit();
+                  }
+              },
+
+              cancel: {
+                  label: 'Cancel',
+                  className: 'btn-outline-primary'
+              },
+
+          }
+      });
+  }
+</script>

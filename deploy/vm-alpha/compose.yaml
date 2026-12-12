@@ -1,0 +1,67 @@
+# Copy this file to /opt/simplelogin on VM-alpha. Runtime files live outside Git.
+name: simplelogin
+x-service: &sl
+  image: simplelogin/app:${SL_RELEASE:?Set SL_RELEASE to the verified ARM64 image tag}
+  restart: unless-stopped
+  stop_grace_period: 75s
+  extra_hosts:
+    - "MySQL_Endpoint_Server:${SL_MYSQL_IP:?Set the managed MySQL private IP}"
+  networks: [sl]
+  volumes:
+    - ./simplelogin.env:/code/.env:ro
+    - ./dkim.key:/dkim.key:ro
+    - ./dkim.pub.key:/dkim.pub.key:ro
+    - ./mysql-ca.pem:/etc/ssl/oci-mysql-ca.pem:ro
+    - ./data:/sl
+    - ./data/upload:/code/static/upload
+    - ./simplelogin-crontab-selfhost.yml:/code/crontab-selfhost.yml:ro
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "4"
+
+services:
+  app:
+    <<: *sl
+    container_name: sl-app
+    networks:
+      sl:
+        gw_priority: 1
+      edge:
+        aliases: [sl-web]
+    command: ["gunicorn", "wsgi:app", "-b", "0.0.0.0:7777", "-w", "2", "--timeout", "60"]
+    ports: ["127.0.0.1:17777:7777"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.http_probe"]
+      interval: 60s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+  email:
+    <<: *sl
+    container_name: sl-email
+    command: ["python", "email_handler.py"]
+    ports: ["127.0.0.1:20381:20381"]
+    healthcheck:
+      test: ["CMD", "python", "scripts/smtp_probe.py", "ready", "--timeout", "15"]
+      interval: 60s
+      timeout: 20s
+      start_period: 20s
+      retries: 3
+  job-runner:
+    <<: *sl
+    container_name: sl-job-runner
+    command: ["python", "job_runner.py"]
+  cron:
+    <<: *sl
+    container_name: sl-cron
+    command: ["yacron", "-l", "INFO", "-c", "/code/crontab-selfhost.yml"]
+
+networks:
+  sl:
+    external: true
+    name: sl-alpha
+  edge:
+    external: true
+    name: vm-alpha-app-edge

@@ -3,7 +3,9 @@ from flask import g
 from flask import jsonify, request
 
 from app import parallel_limiter
+from app.alias_mailbox_utils import has_usable_default_mailbox
 from app.alias_suffix import get_alias_suffixes
+from app.api.alias_validation import alias_input_error
 from app.api.base import api_bp, require_api_auth
 from app.api.serializer import (
     get_alias_info_v2,
@@ -42,15 +44,24 @@ def new_random_alias():
             400,
         )
 
-    note = None
+    if not has_usable_default_mailbox(user):
+        return jsonify(
+            error="Select an active default mailbox before creating an alias"
+        ), 400
+
     data = request.get_json(silent=True)
-    if data:
-        note = data.get("note")
+    if data is None:
+        data = {}
+    if error := alias_input_error(data):
+        return jsonify(error=error), 400
+    note = data.get("note")
 
     alias = None
 
     # custom alias suggestion and suffix
     hostname = request.args.get("hostname")
+    if hostname and len(hostname) > AliasUsedOn.hostname.type.length:
+        return jsonify(error="Hostname too long"), 400
     if hostname and user.include_website_in_one_click_alias:
         LOG.d("Use %s to create new alias", hostname)
         # keep only the domain name of hostname, ignore TLD and subdomain
@@ -70,11 +81,10 @@ def new_random_alias():
 
         alias = Alias.get_by(email=suggested_alias)
 
-        # cannot use this alias as it belongs to another user
-        if alias and not alias.user_id == user.id:
-            LOG.i(f"User {user} tried to create an alias that belongs to another user")
+        # An address in the trash is still reserved but cannot receive mail.
+        if alias and (alias.user_id != user.id or alias.is_trashed()):
             alias = None
-        elif alias and alias.user_id == user.id:
+        elif alias:
             # make sure alias was created for this website
             if AliasUsedOn.get_by(
                 alias_id=alias.id, hostname=hostname, user_id=alias.user_id
@@ -83,7 +93,7 @@ def new_random_alias():
             else:
                 LOG.d("%s wasn't created for this website %s", alias, hostname)
                 alias = None
-        elif not alias:
+        else:
             LOG.d("create new alias %s", suggested_alias)
             try:
                 alias = Alias.create(
@@ -91,7 +101,6 @@ def new_random_alias():
                     email=suggested_alias,
                     note=note,
                     mailbox_id=user.default_mailbox_id,
-                    commit=True,
                 )
                 LOG.i(f"User {user} created random alias {alias} via API")
             except AliasInTrashError:
@@ -117,13 +126,11 @@ def new_random_alias():
                 ), 400
 
         alias = Alias.create_new_random(user=user, scheme=scheme, note=note)
-        Session.commit()
         LOG.i(f"User {user} created random alias {alias} via API")
 
     if hostname and not AliasUsedOn.get_by(alias_id=alias.id, hostname=hostname):
-        AliasUsedOn.create(
-            alias_id=alias.id, hostname=hostname, user_id=alias.user_id, commit=True
-        )
+        AliasUsedOn.create(alias_id=alias.id, hostname=hostname, user_id=alias.user_id)
+    Session.commit()
 
     return (
         jsonify(alias=alias.email, **serialize_alias_info_v2(get_alias_info_v2(alias))),

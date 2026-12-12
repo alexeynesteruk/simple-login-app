@@ -32,7 +32,10 @@
 Your email address is your **online identity**. When you use the same email address everywhere, you can be easily tracked.
 More information on https://simplelogin.io
 
-This README contains instructions on how to self host SimpleLogin.
+**This fork runs on MySQL 8.4.** These instructions are for a fresh installation.
+For an existing PostgreSQL deployment or an Oracle Cloud upgrade, follow the
+[fork deployment and migration runbook](docs/fork-and-deployment.md) first.
+Build this checkout locally. The upstream Docker Hub image uses a different database.
 
 Once you have your own SimpleLogin instance running, you can change the `API URL` in SimpleLogin's Chrome/Firefox extension, Android/iOS app to your server.
 
@@ -267,41 +270,43 @@ sudo docker network create -d bridge \
     sl-network
 ```
 
-### Postgres
+### MySQL
 
-This section creates a Postgres database using Docker.
+Build the fork from this repository root before creating configuration files.
+Use a separate working directory for deployment data and secrets.
 
-If you already have a Postgres database in use, you can skip this section and just copy the database configuration (i.e. host, port, username, password, database name) to use in the next sections.
+```bash
+docker build -t simplelogin/app:local .
+```
 
-Run a Postgres Docker container as your Postgres database server. Make sure to replace `myuser` and `mypassword` with something more secret.
+For a fresh local MySQL instance, replace the example credentials. Keep the
+data directory separate from any previous PostgreSQL installation. Managed
+MySQL users can skip the database container and use their private endpoint.
 
 ```bash
 docker run -d \
     --name sl-db \
-    -e POSTGRES_PASSWORD=mypassword \
-    -e POSTGRES_USER=myuser \
-    -e POSTGRES_DB=simplelogin \
-    -p 127.0.0.1:5432:5432 \
-    -v $(pwd)/sl/db:/var/lib/postgresql/data \
-    --restart always \
-    --network="sl-network" \
-    postgres:16
+    -e MYSQL_RANDOM_ROOT_PASSWORD=yes \
+    -e MYSQL_PASSWORD=mypassword \
+    -e MYSQL_USER=myuser \
+    -e MYSQL_DATABASE=simplelogin \
+    -p 127.0.0.1:3306:3306 \
+    -v "$(pwd)/sl/db:/var/lib/mysql" \
+    --restart always --network=sl-network mysql:8.4
 ```
 
-To test whether the database operates correctly or not, run the following command:
+Once initialized, verify that the application user can connect.
 
 ```bash
-docker exec -it sl-db psql -U myuser simplelogin
+docker exec -it sl-db mysql -umyuser -p simplelogin -e 'SELECT 1'
 ```
-
-you should be logged in the postgres console. Type `exit` to exit postgres console.
 
 ### Postfix
 
-Install `postfix` and `postfix-pgsql`. The latter is used to connect Postfix and the Postgres database in the next steps.
+Install the MySQL map driver alongside Postfix.
 
 ```bash
-sudo apt-get install -y postfix postfix-pgsql -y
+sudo apt-get install -y postfix postfix-mysql
 ```
 
 Choose "Internet Site" in Postfix installation window then keep using the proposed value as *System mail name* in the next window.
@@ -348,8 +353,8 @@ myhostname = app.mydomain.com
 mydomain = mydomain.com
 myorigin = mydomain.com
 
-relay_domains = pgsql:/etc/postfix/pgsql-relay-domains.cf
-transport_maps = pgsql:/etc/postfix/pgsql-transport-maps.cf
+relay_domains = proxy:mysql:/etc/postfix/mysql-relay-domains.cf
+transport_maps = proxy:mysql:/etc/postfix/mysql-transport-maps.cf
 
 # HELO restrictions
 smtpd_delay_reject = yes
@@ -389,28 +394,28 @@ Check that the ssl certificates `/etc/ssl/certs/ssl-cert-snakeoil.pem` and `/etc
 openssl req -x509 -nodes -days 3650 -newkey rsa:2048 -keyout /etc/ssl/private/ssl-cert-snakeoil.key -out /etc/ssl/certs/ssl-cert-snakeoil.pem
 ```
 
-Create the `/etc/postfix/pgsql-relay-domains.cf` file with the following content.
-Make sure that the database config is correctly set, replace `mydomain.com` with your domain, update 'myuser' and 'mypassword' with your postgres credentials.
+Create the `/etc/postfix/mysql-relay-domains.cf` file with the following content.
+Use a separate read-only account (`sl_postfix`) in both maps. The grant below
+requires the `custom_domain` table, so wait until the Alembic migration finishes
+before enabling these maps. Replace the domain and password in both examples.
 
 ```
-# postgres config
-hosts = localhost
-user = myuser
-password = mypassword
+hosts = 127.0.0.1:3306
+user = sl_postfix
+password = replace_with_postfix_password
 dbname = simplelogin
 
 query = SELECT domain FROM custom_domain WHERE domain='%s' AND verified=true
     UNION SELECT '%s' WHERE '%s' = 'mydomain.com' LIMIT 1;
 ```
 
-Create the `/etc/postfix/pgsql-transport-maps.cf` file with the following content.
-Again, make sure that the database config is correctly set, replace `mydomain.com` with your domain, update 'myuser' and 'mypassword' with your postgres credentials.
+Create the `/etc/postfix/mysql-transport-maps.cf` file with the following content.
+Use the same settings as the relay map.
 
 ```
-# postgres config
-hosts = localhost
-user = myuser
-password = mypassword
+hosts = 127.0.0.1:3306
+user = sl_postfix
+password = replace_with_postfix_password
 dbname = simplelogin
 
 # forward to smtp:127.0.0.1:20381 for custom domain AND email domain
@@ -418,11 +423,7 @@ query = SELECT 'smtp:127.0.0.1:20381' FROM custom_domain WHERE domain = '%s' AND
     UNION SELECT 'smtp:127.0.0.1:20381' WHERE '%s' = 'mydomain.com' LIMIT 1;
 ```
 
-Finally, restart Postfix
-
-```bash
-sudo systemctl restart postfix
-```
+Set both maps to mode `0640` and owner `root:postfix`. Restart Postfix after provisioning its database account below.
 
 ### Run SimpleLogin Docker containers
 
@@ -459,7 +460,7 @@ DISABLE_ALIAS_SUFFIX=1
 DKIM_PRIVATE_KEY_PATH=/dkim.key
 
 # DB Connection
-DB_URI=postgresql://myuser:mypassword@sl-db:5432/simplelogin
+DB_URI=mysql+pymysql://myuser:mypassword@sl-db:3306/simplelogin
 
 FLASK_SECRET=put_something_secret_here
 
@@ -482,10 +483,21 @@ docker run --rm \
     -v $(pwd)/dkim.pub.key:/dkim.pub.key \
     -v $(pwd)/simplelogin.env:/code/.env \
     --network="sl-network" \
-    simplelogin/app:latest alembic upgrade head
+    simplelogin/app:local alembic upgrade head
 ```
 
-This command could take a while to download the `simplelogin/app` docker image.
+As the database administrator, create the account for the two Postfix maps
+using the password from those files. For the local container the generated
+root password is available in its initialization log.
+
+```sql
+CREATE USER 'sl_postfix'@'%' IDENTIFIED BY 'replace_with_postfix_password';
+GRANT SELECT ON simplelogin.custom_domain TO 'sl_postfix'@'%';
+```
+
+```bash
+sudo systemctl restart postfix
+```
 
 Init data
 
@@ -497,7 +509,7 @@ docker run --rm \
     -v $(pwd)/dkim.key:/dkim.key \
     -v $(pwd)/dkim.pub.key:/dkim.pub.key \
     --network="sl-network" \
-    simplelogin/app:latest python init_app.py
+    simplelogin/app:local python init_app.py
 ```
 
 Now, it's time to run the `webapp` container!
@@ -513,7 +525,7 @@ docker run -d \
     -p 127.0.0.1:7777:7777 \
     --restart always \
     --network="sl-network" \
-    simplelogin/app:latest
+    simplelogin/app:local
 ```
 
 Next run the `email handler`
@@ -529,7 +541,7 @@ docker run -d \
     -p 127.0.0.1:20381:20381 \
     --restart always \
     --network="sl-network" \
-    simplelogin/app:latest python email_handler.py
+    simplelogin/app:local python email_handler.py
 ```
 
 And finally the `job runner`
@@ -544,7 +556,7 @@ docker run -d \
     -v $(pwd)/dkim.pub.key:/dkim.pub.key \
     --restart always \
     --network="sl-network" \
-    simplelogin/app:latest python job_runner.py
+    simplelogin/app:local python job_runner.py
 ```
 
 ### Nginx
@@ -586,8 +598,8 @@ By default, new accounts are not premium so don't have unlimited alias. To make 
 please go to the database, table "users" and set "lifetime" column to "1" or "TRUE":
 
 ```
-docker exec -it sl-db psql -U myuser simplelogin
-UPDATE users SET lifetime = TRUE;
+docker exec -it sl-db mysql -umyuser -p simplelogin
+UPDATE users SET lifetime = TRUE WHERE email = 'your-account@example.org';
 exit
 ```
 
@@ -614,7 +626,7 @@ Below are pointers to different topics:
 - [Enable SSL](docs/ssl.md)
 - [UFW - uncomplicated firewall](docs/ufw.md)
 - [SES - Amazon Simple Email Service](docs/ses.md)
-- [Upgrade existing SimpleLogin installation](docs/upgrade.md)
+- [Upgrade this fork](docs/fork-and-deployment.md)
 - [Enforce SPF](docs/enforce-spf.md)
 - [Postfix TLS](docs/postfix-tls.md)
 - [Postfix - DNSBL with Spamhaus](docs/spamhaus-dqs.md)

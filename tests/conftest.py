@@ -31,6 +31,15 @@ assert _test_db_url.hostname in (
 ), f"Refusing to run tests against non-local DB host {_test_db_url.hostname!r}"
 
 
+# The Docker test runner allocates an ephemeral loopback port. Never
+# accept a full DSN from the environment, even when running locally.
+if "SL_TEST_MYSQL_PORT" in os.environ:
+    port = int(os.environ["SL_TEST_MYSQL_PORT"])
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid SL_TEST_MYSQL_PORT")
+    os.environ["DB_URI"] = f"mysql+pymysql://test:test@127.0.0.1:{port}/test"
+
+
 from app.db import Session, engine
 
 # Tests share one connection so flask_client can wrap each test in an outer

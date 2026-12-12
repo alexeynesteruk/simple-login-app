@@ -163,34 +163,48 @@ def delete_mailbox_job(job: Job):
     mailbox: Optional[Mailbox] = Mailbox.get(mailbox_id)
     if not mailbox:
         return
+    # A queued deletion can outlive a change of default or the transfer
+    # destination itself. Never turn a requested transfer into a deletion.
+    user = mailbox.user
+    if user.default_mailbox_id == mailbox.id:
+        LOG.w(f"Not deleting mailbox {mailbox.id}: it is now the default")
+        return
 
     transfer_mailbox_id = job.payload.get("transfer_mailbox_id")
     alias_transferred_to = None
     if transfer_mailbox_id:
         transfer_mailbox = Mailbox.get(transfer_mailbox_id)
-        if transfer_mailbox:
-            try:
-                ensure_mailbox_assignable(transfer_mailbox)
-            except MailboxError:
-                LOG.w(
-                    f"Not deleting mailbox {mailbox.id}: transfer mailbox {transfer_mailbox.id} cannot be assigned"
-                )
-                return
-            alias_transferred_to = transfer_mailbox.email
+        if (
+            not transfer_mailbox
+            or transfer_mailbox.id == mailbox.id
+            or transfer_mailbox.user_id != user.id
+            or not transfer_mailbox.verified
+        ):
+            LOG.w(f"Not deleting mailbox {mailbox.id}: invalid transfer target")
+            return
+        try:
+            ensure_mailbox_assignable(transfer_mailbox)
+        except MailboxError:
+            LOG.w(
+                f"Not deleting mailbox {mailbox.id}: transfer mailbox {transfer_mailbox.id} cannot be assigned"
+            )
+            return
+        alias_transferred_to = transfer_mailbox.email
 
-            for alias in mailbox.aliases:
-                if alias.mailbox_id == mailbox.id:
-                    alias.mailbox_id = transfer_mailbox.id
-                    if transfer_mailbox in alias._mailboxes:
-                        alias._mailboxes.remove(transfer_mailbox)
-                else:
-                    alias._mailboxes.remove(mailbox)
-                    if transfer_mailbox not in alias._mailboxes:
-                        alias._mailboxes.append(transfer_mailbox)
-                Session.commit()
+        for alias in mailbox.aliases:
+            if alias.mailbox_id == mailbox.id:
+                alias.mailbox_id = transfer_mailbox.id
+                if transfer_mailbox in alias._mailboxes:
+                    alias._mailboxes.remove(transfer_mailbox)
+            else:
+                alias._mailboxes.remove(mailbox)
+                if (
+                    alias.mailbox_id != transfer_mailbox.id
+                    and transfer_mailbox not in alias._mailboxes
+                ):
+                    alias._mailboxes.append(transfer_mailbox)
 
     mailbox_email = mailbox.email
-    user = mailbox.user
 
     emit_user_audit_log(
         user=user,
@@ -409,30 +423,31 @@ def execute():
             try:
                 metrics.record_event("ProcessJob", {"job": job.name})
                 process_job(job)
-                job_result = "success"
-
                 job.state = JobState.done.value
+                Session.commit()
+                job_result = "success"
                 jobs_done += 1
                 LOG.d("Processed job %s", job)
             except Exception as e:
+                # A failed flush leaves the session unusable until rollback.
+                # The claim (and its incremented attempt count) was committed
+                # separately by take_job, so only uncommitted work is lost.
+                Session.rollback()
                 LOG.warning(f"Error processing job (id={job.id} name={job.name}): {e}")
 
-                # Increment manually, as the attempts increment is done by the take_job but not
-                # updated in our instance
-                job_attempts = job.attempts + 1
-                if job_attempts >= config.JOB_MAX_ATTEMPTS:
+                if job.attempts >= config.JOB_MAX_ATTEMPTS:
                     LOG.warning(
-                        f"Marking job (id={job.id} name={job.name} attempts={job_attempts}) as ERROR"
+                        f"Marking job (id={job.id} name={job.name} attempts={job.attempts}) as ERROR"
                     )
                     job.state = JobState.error.value
                     job_result = "error"
                 else:
                     job_result = "retry"
+                Session.commit()
 
             metrics.record_event(
                 "JobProcessed", {"job": job.name, "result": job_result}
             )
-            Session.commit()
 
         if jobs_done == 0:
             # End the transaction implicitly opened by the polling query so the

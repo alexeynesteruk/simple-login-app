@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy_utils.types.arrow import arrow
 
 from app.constants import JobType
@@ -6,6 +7,59 @@ from app.mail_sender import mail_sender
 from app.models import Alias, Mailbox, Job, AliasMailbox
 from job_runner import delete_mailbox_job
 from tests.utils import create_new_user, random_email
+
+
+@pytest.mark.parametrize("change", ["missing", "unverified", "default"])
+def test_delete_mailbox_rechecks_transfer_at_execution(flask_client, change):
+    user = create_new_user()
+    source = Mailbox.create(
+        user_id=user.id, email=random_email(), verified=True, flush=True
+    )
+    target = Mailbox.create(
+        user_id=user.id, email=random_email(), verified=True, flush=True
+    )
+    source_id = source.id
+    alias_id = Alias.create_new(user, "prefix", mailbox_id=source_id).id
+    job = Job.create(
+        name=JobType.DELETE_MAILBOX.value,
+        payload={
+            "mailbox_id": source_id,
+            "transfer_mailbox_id": target.id,
+            "send_mail": False,
+        },
+        commit=True,
+    )
+    if change == "missing":
+        Mailbox.delete(target.id)
+    elif change == "unverified":
+        target.verified = False
+    else:
+        user.default_mailbox_id = source_id
+    Session.commit()
+    delete_mailbox_job(job)
+    assert Mailbox.get(source_id) is not None
+    assert Alias.get(alias_id).mailbox_id == source_id
+
+
+def test_secondary_transfer_to_existing_primary_does_not_duplicate(flask_client):
+    user = create_new_user()
+    source = Mailbox.create(
+        user_id=user.id, email=random_email(), verified=True, flush=True
+    )
+    alias_id = Alias.create_new_random(user).id
+    AliasMailbox.create(alias_id=alias_id, mailbox_id=source.id)
+    job = Job.create(
+        name=JobType.DELETE_MAILBOX.value,
+        payload={
+            "mailbox_id": source.id,
+            "transfer_mailbox_id": user.default_mailbox_id,
+            "send_mail": False,
+        },
+        commit=True,
+    )
+    delete_mailbox_job(job)
+    assert Alias.get(alias_id).mailbox_id == user.default_mailbox_id
+    assert Alias.get(alias_id)._mailboxes == []
 
 
 @mail_sender.store_emails_test_decorator

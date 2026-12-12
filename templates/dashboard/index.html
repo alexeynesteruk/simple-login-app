@@ -57,6 +57,7 @@
                 </button>
               </form>
               <button id="btnGroupDrop1"
+                      aria-label="Choose random alias format"
                       type="button"
                       class="btn btn-success dropdown-toggle btn-group-border-left"
                       data-toggle="dropdown"
@@ -82,6 +83,16 @@
                            name="generator_scheme"
                            value="{{ AliasGeneratorEnum.uuid.value }}">
                     <button class="dropdown-item">By UUID</button>
+                  </form>
+                </div>
+                <div>
+                  <form method="post">
+                    {{ csrf_form.csrf_token }}
+                    <input type="hidden" name="form-name" value="create-random-email">
+                    <input type="hidden"
+                           name="generator_scheme"
+                           value="{{ AliasGeneratorEnum.random_string.value }}">
+                    <button class="dropdown-item">By Random String</button>
                   </form>
                 </div>
               </div>
@@ -220,7 +231,7 @@
         <div style="margin-left: auto">
           {% if query or sort or filter %}
 
-            <a href="{{ url_for("dashboard.index") }}"
+            <a href="{{ url_for('dashboard.index') }}"
                class="btn btn-outline-secondary">Reset</a>
           {% endif %}
         </div>
@@ -367,7 +378,10 @@
             If you need to reply to an email, just hit 'Reply': the response will come from your alias and your real email address stays <em>hidden</em>." data-step="4"
           {% endif %}
           class="btn btn-sm btn-outline-primary
-          {% if not alias.enabled %}disabled{% endif %}
+          {% if not alias.enabled %}
+
+            disabled
+          {% endif %}
           " data-toggle="tooltip" title="Add new contact, manage your existing contacts">
           Contacts&nbsp; &nbsp;<i class="fe fe-send"></i>
         </a>
@@ -404,43 +418,8 @@
       in the last 14 days
       <a href="{{ url_for('dashboard.alias_log', alias_id=alias.id) }}"
          class="btn btn-sm btn-link">See All &nbsp;→</a>
-      {% set has_admin_disabled_mailbox = namespace(value=false) %}
-      {% for mb in alias_info.mailboxes %}
-        {% if mb.is_admin_disabled() %}
-          {% set has_admin_disabled_mailbox.value = true %}
-        {% endif %}
-      {% endfor %}
-      {% if mailboxes|length > 1 or has_admin_disabled_mailbox.value %}
-        {% if has_admin_disabled_mailbox.value %}
+      {% include 'partials/alias_mailboxes.html' %}
 
-          <div class="alert alert-warning small-text mb-2">
-            <i class="fe fe-alert-triangle"></i>
-            The alias uses a mailbox disabled by an admin. Please change it to an active mailbox.
-          </div>
-        {% endif %}
-        <div class="small-text">Current mailbox</div>
-        <div class="d-flex">
-          <div class="flex-grow-1 mr-2">
-            <select required
-                    id="mailbox-{{ alias.id }}"
-                    data-width="100%"
-                    class="mailbox-select"
-                    multiple
-                    name="mailbox"
-                    data-alias-email="{{ alias.email }}"
-                    onchange="handleMailboxChange({{ alias.id }})">
-              {% for mailbox in mailboxes %}
-
-                <option value="{{ mailbox.id }}" {% if alias_info.contain_mailbox(mailbox.id) %}selected{% endif %}>{{ mailbox.email }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-      {% elif alias_info.mailbox != None and alias_info.mailbox.email != current_user.email %}
-        <div class="small-text">
-          Owned by <b>{{ alias_info.mailbox.email }}</b> mailbox
-        </div>
-      {% endif %}
       <div class="small-text mt-2"
            data-toogle="tooltip"
            title="When sending an email from this alias, the email will have 'Display Name <{{ alias.email }}>' as sender.">
@@ -537,7 +516,9 @@
 {% endif %}
 {% endblock %}
 {% block script %}
-  <script src="/static/js/index.js?v=0"></script>
+
+  {% include 'partials/alias_scripts.html' %}
+
   <script>
       {% if show_intro %}
           // only show intro when screen is big enough to show "developer" tab
@@ -545,62 +526,6 @@
               introJs().start();
           }
       {% endif %}
-
-
-      function confirmDeleteAlias() {
-          let that = $(this);
-          let alias = that.data("alias-email");
-          let aliasDomainTrashUrl = that.data("custom-domain-trash-url");
-
-          let userAliasDeleteAction = "{{ current_user.alias_delete_action.name }}";
-          let title = `Delete ${alias}`;
-          let message = `Maybe you want to disable the alias instead? Please note once deleted, it <b>can't</b> be restored.`;
-          let buttonText = "Delete it, I don't need it anymore";
-
-          if (userAliasDeleteAction === "{{ UserAliasDeleteAction.MoveToTrash.name }}") {
-              title = `Delete ${alias}`
-              message = `Maybe you want to disable the alias instead so you can easily enable it when needed.`;
-              buttonText = "Move to Trash";
-          }
-
-          if (aliasDomainTrashUrl !== undefined) {
-              message = `Maybe you want to disable the alias instead? When it's deleted, it's moved to the domain
-    <a href="${aliasDomainTrashUrl}">trash</a>`;
-          }
-
-          bootbox.dialog({
-              title: title,
-              message: message,
-              size: 'large',
-              onEscape: true,
-              backdrop: true,
-              buttons: {
-                  disable: {
-                      label: 'Disable it',
-                      className: 'btn-primary',
-                      callback: function () {
-                          that.closest("form").find('input[name="form-name"]').val("disable-alias");
-                          that.closest("form").submit();
-                      }
-                  },
-
-                  delete: {
-                      label: buttonText,
-                      className: 'btn-outline-danger',
-                      callback: function () {
-                          that.closest("form").submit();
-                      }
-                  },
-
-                  cancel: {
-                      label: 'Cancel',
-                      className: 'btn-outline-primary'
-                  },
-
-              }
-          });
-      }
-
       $('.highlighted').tooltip("show");
   </script>
 {% endblock %}

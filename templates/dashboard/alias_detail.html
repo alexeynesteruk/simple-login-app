@@ -15,9 +15,7 @@
           <h3 class="clipboard cursor d-inline-block text-break"
               data-toggle="tooltip"
               title="Click to copy"
-              data-clipboard-text="{{ alias.email }}">
-            {{ alias.email }}
-          </h3>
+              data-clipboard-text="{{ alias.email }}">{{ alias.email }}</h3>
           {% if alias.automatic_creation %}
 
             <p class="mb-0">
@@ -87,31 +85,20 @@
             Alias description <span id="note-focus-message-{{ alias.id }}"
        class="d-none small-text font-italic">(automatically saved when you click outside the field)</span>
           </label>
-          <textarea id="note-{{ alias.id }}" name="note" class="form-control" rows="2" placeholder="e.g. where the alias is used or why is it created" onchange="handleNoteChange({{ alias.id }}, '{{ alias.email }}')" onfocus="handleNoteFocus({{ alias.id }})" onblur="handleNoteBlur({{ alias.id }})">{{ alias.note or "" }}</textarea>
+          <textarea id="note-{{ alias.id }}"
+                    name="note"
+                    class="form-control"
+                    rows="2"
+                    placeholder="e.g. where the alias is used or why is it created"
+                    data-alias-email="{{ alias.email }}"
+                    onchange="handleNoteChange({{ alias.id }})"
+                    onfocus="handleNoteFocus({{ alias.id }})"
+                    onblur="handleNoteBlur({{ alias.id }})">{{ alias.note or "" }}</textarea>
         </div>
-        {% if mailboxes|length > 1 %}
+        <div class="mb-4">
+          {% include 'partials/alias_mailboxes.html' %}
 
-          <label class="mb-0" for="mailbox-{{ alias.id }}">Current mailbox</label>
-          <select required
-                  id="mailbox-{{ alias.id }}"
-                  data-width="100%"
-                  class="mailbox-select mb-4"
-                  multiple
-                  name="mailbox"
-                  onchange="handleMailboxChange({{ alias.id }}, '{{ alias.email }}')">
-            {% for mailbox in mailboxes %}
-
-              <option value="{{ mailbox.id }}" {% if alias_info.contain_mailbox(mailbox.id) %}
-                 selected {% endif %}>
-                {{ mailbox.email }}
-              </option>
-            {% endfor %}
-          </select>
-        {% elif alias_info.mailbox != None and alias_info.mailbox.email != current_user.email %}
-          <div class="small-text mb-4">
-            Owned by <b>{{ alias_info.mailbox.email }}</b> mailbox
-          </div>
-        {% endif %}
+        </div>
         <div class="mb-4">
           <label class="mb-0" for="alias-name-{{ alias.id }}">Display name</label>
           <span id="display-name-focus-message-{{ alias.id }}"
@@ -123,7 +110,8 @@
                  value="{{ alias.name or '' }}"
                  class="form-control"
                  placeholder="{{ alias.custom_domain.name or "Alias name" }}"
-                 onchange="handleDisplayNameChange({{ alias.id }}, '{{ alias.email }}')"
+                 data-alias-email="{{ alias.email }}"
+                 onchange="handleDisplayNameChange({{ alias.id }})"
                  onfocus="handleDisplayNameFocus({{ alias.id }})"
                  onblur="handleDisplayNameBlur({{ alias.id }})">
         </div>
@@ -164,11 +152,7 @@
         </div>
         <div class="d-flex">
           <div class="mr-auto">
-            <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}"
-               id="send-email-{{ alias.id }}"
-               class="btn btn-sm btn-outline-primary {% if not alias.enabled %}disabled{% endif %} "
-               data-toggle="tooltip"
-               title="Add new contact, manage your existing contacts">
+            <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}" id="send-email-{{ alias.id }}" class="btn btn-sm btn-outline-primary {% if not alias.enabled %}disabled{% endif %} " data-toggle="tooltip" title="Add new contact, manage your existing contacts">
               Contacts&nbsp; &nbsp;<i class="fe fe-send"></i>
             </a>
           </div>
@@ -183,11 +167,7 @@
               <input type="hidden" name="form-name" value="delete-alias">
               <input type="hidden" name="alias-id" value="{{ alias.id }}">
               <input type="hidden" name="alias" class="alias" value="{{ alias.email }}">
-              <span class="btn btn-link btn-sm float-right text-danger"
-                    onclick="confirmDeleteAlias.call(this)"
-                    {% if alias.custom_domain %} data-custom-domain-trash-url="{{ alias.custom_domain.get_trash_url() }}"{% endif %}
-                    data-alias="{{ alias.id }}"
-                    data-alias-email="{{ alias.email }}">
+              <span class="btn btn-link btn-sm float-right text-danger" onclick="confirmDeleteAlias.call(this)" {% if alias.custom_domain %}data-custom-domain-trash-url="{{ alias.custom_domain.get_trash_url() }}"{% endif %} data-alias="{{ alias.id }}" data-alias-email="{{ alias.email }}">
                 Delete
                 <i class="ml-0 dropdown-icon fe fe-trash-2 text-danger"></i>
               </span>
@@ -199,4 +179,8 @@
   </div>
 </div>
 {% endblock %}
-{% block script %}<script src="/static/js/alias-detail.js"></script>{% endblock %}
+{% block script %}
+
+  {% include 'partials/alias_scripts.html' %}
+
+{% endblock %}

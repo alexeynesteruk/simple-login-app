@@ -1,3 +1,5 @@
+import pytest
+
 from app import config
 from app.alias_delete import delete_alias
 from app.alias_suffix import signer
@@ -301,3 +303,44 @@ def test_invalid_alias_2_consecutive_dots(flask_client):
     assert r.json == {
         "error": "2 consecutive dot signs aren't allowed in an email address"
     }
+
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_long_hostname_is_rejected_before_creating_custom_alias(flask_client, version):
+    user = login(flask_client)
+    suffix = f".{random_word()}@{EMAIL_DOMAIN}"
+    prefix = random_token()
+    response = flask_client.post(
+        f"/api/{version}/alias/custom/new",
+        query_string={"hostname": "x." * 126 + "test.com"},
+        json={
+            "alias_prefix": prefix,
+            "signed_suffix": signer.sign(suffix).decode(),
+            "mailbox_ids": [user.default_mailbox_id],
+        },
+    )
+    assert response.status_code == 400
+    assert Alias.get_by(email=prefix + suffix) is None
+
+
+@pytest.mark.parametrize("field", ["duplicate", "name", "note", "mailbox_id"])
+def test_invalid_custom_alias_fields_leave_no_rows(flask_client, field):
+    user = login(flask_client)
+    count = Alias.filter_by(user_id=user.id).count()
+    data = {
+        "alias_prefix": "prefix",
+        "signed_suffix": signer.sign(f".{random_word()}@{EMAIL_DOMAIN}").decode(),
+        "mailbox_ids": [user.default_mailbox_id],
+    }
+    if field == "duplicate":
+        data["mailbox_ids"].append(str(user.default_mailbox_id))
+    elif field == "mailbox_id":
+        data["mailbox_ids"] = [{"invalid": True}]
+    elif field == "name":
+        data["name"] = "n" * 129
+    else:
+        data["note"] = {"invalid": True}
+
+    result = flask_client.post("/api/v3/alias/custom/new", json=data)
+    assert result.status_code == 400
+    assert Alias.filter_by(user_id=user.id).count() == count

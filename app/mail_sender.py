@@ -5,6 +5,7 @@ import email
 import json
 import os
 import random
+import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
@@ -94,20 +95,18 @@ class SendRequest:
             )
             sentry_sdk.capture_exception()
 
-    def save_request_to_failed_dir(self, prefix: str = "DeliveryRetryFail"):
-        file_name = (
-            f"{prefix}-{int(time.time())}-{uuid.uuid4()}.{SendRequest.SAVE_EXTENSION}"
-        )
-        dir_name = os.path.join(config.SAVE_UNSENT_DIR, "failed")
-        if not os.path.isdir(dir_name):
-            os.makedirs(dir_name)
-        file_path = os.path.join(dir_name, file_name)
-        self.save_request_to_file(file_path)
-
     def save_request_to_file(self, file_path: str):
         file_contents = self.to_bytes()
-        with open(file_path, "wb") as fd:
-            fd.write(file_contents)
+        # Publish a complete file to the scheduler, preserving the previous
+        # copy if writing an updated retry count fails.
+        tmp = tempfile.NamedTemporaryFile(dir=os.path.dirname(file_path), delete=False)
+        try:
+            with tmp:
+                tmp.write(file_contents)
+            os.replace(tmp.name, file_path)
+        except OSError:
+            os.unlink(tmp.name)
+            raise
         LOG.i(f"Saved unsent message {file_path}")
 
 
@@ -256,18 +255,14 @@ class MailSender:
 mail_sender = MailSender()
 
 
-def save_request_to_failed_dir(exception_name: str, send_request: SendRequest):
-    file_name = f"{exception_name}-{int(time.time())}-{uuid.uuid4()}.{SendRequest.SAVE_EXTENSION}"
+def _move_to_failed_dir(file_path: str, prefix: str) -> str:
+    # Move the saved request itself, so an unavailable archive directory
+    # can never leave the queue without a copy of the message.
     failed_file_dir = os.path.join(config.SAVE_UNSENT_DIR, "failed")
-    try:
-        os.makedirs(failed_file_dir)
-    except FileExistsError:
-        pass
-    file_path = os.path.join(failed_file_dir, file_name)
-    file_contents = send_request.to_bytes()
-    with open(file_path, "wb") as fd:
-        fd.write(file_contents)
-    return file_path
+    os.makedirs(failed_file_dir, exist_ok=True)
+    target = os.path.join(failed_file_dir, f"{prefix}-{os.path.basename(file_path)}")
+    os.replace(file_path, target)
+    return target
 
 
 def load_unsent_mails_from_fs_and_resend():
@@ -291,19 +286,9 @@ def load_unsent_mails_from_fs_and_resend():
             continue
         try:
             send_request.ignore_smtp_errors = True
-            if mail_sender.send(send_request, 2):
-                os.unlink(full_file_path)
-                metrics.record_event("DeliverUnsentEmail", {"delivered": "true"})
-            else:
-                if send_request.retries > 2:
-                    os.unlink(full_file_path)
-                    send_request.save_request_to_failed_dir()
-                else:
-                    send_request.save_request_to_file(full_file_path)
-                metrics.record_event("DeliverUnsentEmail", {"delivered": "false"})
+            delivered = mail_sender.send(send_request, 2)
         except Exception as e:
-            # Unlink original file to avoid re-doing the same
-            os.unlink(full_file_path)
+            archived = _move_to_failed_dir(full_file_path, e.__class__.__name__)
             LOG.e(
                 "email sending failed with error:%s "
                 "envelope %s -> %s, mail %s -> %s saved to %s",
@@ -312,8 +297,18 @@ def load_unsent_mails_from_fs_and_resend():
                 send_request.envelope_to,
                 send_request.msg[headers.FROM],
                 send_request.msg[headers.TO],
-                save_request_to_failed_dir(e.__class__.__name__, send_request),
+                archived,
             )
+            continue
+        if delivered:
+            os.unlink(full_file_path)
+            metrics.record_event("DeliverUnsentEmail", {"delivered": "true"})
+        else:
+            if send_request.retries > 2:
+                _move_to_failed_dir(full_file_path, "DeliveryRetryFail")
+            else:
+                send_request.save_request_to_file(full_file_path)
+            metrics.record_event("DeliverUnsentEmail", {"delivered": "false"})
 
 
 @sentry_sdk.trace
@@ -327,10 +322,12 @@ def sl_sendmail(
     retries=2,
     ignore_smtp_error=False,
 ):
+    if not msg.get(headers.DKIM_SIGNATURE):
+        message_format_base64_parts(msg)
     send_request = SendRequest(
         envelope_from,
         envelope_to,
-        message_format_base64_parts(msg),
+        msg,
         mail_options,
         rcpt_options,
         is_forward,

@@ -9,7 +9,7 @@ shell history or process listings):
 
     SOURCE_PG_DSN=postgresql+psycopg://user:pass@127.0.0.1:PORT/simplelogin \\
     TARGET_MYSQL_DSN=mysql+pymysql://user:pass@127.0.0.1:13306/simplelogin_test \\
-    python scripts/pg_to_mysql_transform.py --apply
+    python -m scripts.pg_to_mysql_transform --apply
 
 The operator environment also needs a PostgreSQL driver for the restored
 source (for example: pip install "psycopg[binary]"). It is deliberately not
@@ -17,8 +17,8 @@ an application dependency of the MySQL branch.
 
 Safety properties:
   * --apply is mandatory.
-  * The target database is dropped/recreated only after its name has been
-    validated. `simplelogin` requires --allow-production-schema.
+  * The target must be new or empty. Existing tables are never dropped.
+    `simplelogin` requires --allow-production-schema.
   * MySQL GENERATED columns are never copied; MySQL recomputes them.
   * PostgreSQL's alias.ts_vector column is not copied (MySQL schema has no
     such column; alias search uses LIKE on note).
@@ -26,7 +26,8 @@ Safety properties:
     then raised above MAX(id) if necessary.
   * Row checksums are calculated over the copied, normalized columns.
   * Foreign-key checks are disabled only during the bulk load and restored
-    immediately afterwards; generated-column nulls are reported.
+    immediately afterwards. Checksum, generated column and reference
+    failures roll back the copied data (MySQL DDL remains).
 
 The target schema is created with the checked-in MySQL Alembic baseline
 (migrations/versions). This avoids any drift between metadata.create_all
@@ -43,7 +44,9 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
@@ -53,24 +56,14 @@ import sqlalchemy as sa
 # configuration solely to make model metadata importable. The actual
 # source/target engines below are built explicitly from SOURCE_PG_DSN and
 # TARGET_MYSQL_DSN and never from this test configuration.
-from pathlib import Path
-
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parent.parent / "tests" / "test.env")
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / "tests" / "test.env")
 
 from app.models import Base  # noqa: E402
 
 
-GENERATED_COLUMNS = {
-    ("alias", "ts_vector"),
-    ("users", "email_local_canonical"),
-    ("users", "email_domain_lower"),
-    ("mailbox", "email_local_canonical"),
-    ("mailbox", "email_domain_lower"),
-    ("custom_domain", "ownership_verified_domain"),
-}
-IGNORED_SOURCE_TABLES = {"alembic_version"}
 FORBIDDEN_TARGET_DATABASES = {
     "information_schema",
     "mysql",
@@ -91,9 +84,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def canonical(value: Any) -> str:
+def canonical(value: Any) -> str | None:
     if value is None:
-        return "<NULL>"
+        return None
     if isinstance(value, (bytes, bytearray, memoryview)):
         return "b64:" + base64.b64encode(bytes(value)).decode("ascii")
     if isinstance(value, dt.datetime):
@@ -104,19 +97,6 @@ def canonical(value: Any) -> str:
         return value.isoformat()
     if isinstance(value, bool):
         return "1" if value else "0"
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped[:1] in {"{", "["}:
-            try:
-                parsed = json.loads(stripped)
-            except json.JSONDecodeError:
-                pass
-            else:
-                return json.dumps(
-                    parsed, sort_keys=True, separators=(",", ":"), default=str
-                )
     if isinstance(value, decimal.Decimal):
         return format(value.normalize(), "f")
     if isinstance(value, float):
@@ -128,16 +108,14 @@ def normalize(value: Any, column: sa.Column) -> Any:
     if value is None:
         return None
     if isinstance(column.type, sa.JSON):
-        if isinstance(value, str):
-            try:
-                parsed = json.loads(value)
-            except json.JSONDecodeError:
-                return value
-            value = parsed
-        # Raw text() INSERTs bypass SQLAlchemy's JSON bind processor, and
-        # PyMySQL cannot bind a dict directly. JSON text is accepted by
-        # MySQL JSON columns and preserves the value exactly.
-        return json.dumps(value, separators=(",", ":"), ensure_ascii=False, default=str)
+        # Both databases are read as JSON text. Preserve JSON null vs SQL NULL
+        # and scalar strings, while ignoring object key order and whitespace.
+        return json.dumps(
+            json.loads(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    if isinstance(value, dt.datetime) and value.tzinfo is not None:
+        # Includes ArrowType, a TypeDecorator rather than a DateTime subclass.
+        return value.astimezone(dt.timezone.utc).replace(tzinfo=None)
     if isinstance(column.type, sa.LargeBinary):
         if isinstance(value, (bytes, bytearray, memoryview)):
             return bytes(value)
@@ -179,35 +157,83 @@ def normalize(value: Any, column: sa.Column) -> Any:
     return value
 
 
-def checksum_rows(rows: list[dict[str, Any]], columns: list[str]) -> str:
-    rendered = sorted(
-        "|".join(canonical(row.get(column)) for column in columns) for row in rows
+class MigrationError(Exception):
+    """Validation failure safe to display without including row data or DSNs."""
+
+
+def check_source_schema(source_columns: set[tuple[str, str]]) -> None:
+    expected = {
+        (table.name, column.name)
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if column.computed is None
+    }
+    ignored = {("alias", "ts_vector"), ("alembic_version", "version_num")}
+    missing = expected - source_columns
+    extra = source_columns - expected - ignored
+    if missing or extra:
+        raise MigrationError(
+            f"Unexpected PostgreSQL schema. Missing {sorted(missing)}. Extra {sorted(extra)}"
+        )
+
+
+def source_sequence_floors(conn: sa.Connection) -> dict[str, int]:
+    # Renamed tables still own their old sequences (e.g. alias uses
+    # gen_email_id_seq). Guessing from the name can reuse deleted IDs.
+    rows = conn.execute(
+        sa.text(
+            """
+        SELECT t.tablename, COALESCE(s.last_value, s.start_value - 1)
+        FROM pg_tables t
+        JOIN pg_sequences s ON s.schemaname = 'public'
+          AND pg_get_serial_sequence(format('%I.%I', t.schemaname, t.tablename), 'id')
+            = format('%I.%I', s.schemaname, s.sequencename)
+        WHERE t.schemaname = 'public' AND t.tablename <> 'alembic_version'
+          AND has_sequence_privilege(
+              format('%I.%I', s.schemaname, s.sequencename), 'SELECT, USAGE'
+          )
+    """
+        )
     )
-    return hashlib.sha256("\n".join(rendered).encode()).hexdigest()
+    floors = dict(rows.all())
+    missing = set(Base.metadata.tables) - floors.keys()
+    if missing:
+        raise MigrationError(
+            f"No readable PostgreSQL ID sequence for {sorted(missing)}"
+        )
+    return floors
+
+
+def mysql_target(dsn: str, allow_production: bool) -> sa.URL:
+    target = sa.make_url(dsn)
+    database = target.database
+    if target.drivername not in {"mysql", "mysql+pymysql"}:
+        raise MigrationError("Target DSN must be MySQL")
+    if not database or not re.fullmatch(r"[0-9A-Za-z_]+", database):
+        raise MigrationError("Unsafe target database name")
+    if database.lower() in FORBIDDEN_TARGET_DATABASES:
+        raise MigrationError("Refusing system database")
+    if database.lower() == "simplelogin" and not allow_production:
+        raise MigrationError("Target simplelogin requires --allow-production-schema")
+    if {"database", "db"} & target.query.keys():
+        raise MigrationError("Specify the target database only in the URL path")
+    return target.set(drivername="mysql+pymysql")
 
 
 def build_target_schema(target_url: sa.URL) -> None:
-    """Drop/create the target DB and build it through Alembic's baseline."""
-
+    """Never drop or migrate an existing populated database."""
     database = target_url.database
-    assert database and re.fullmatch(r"[0-9A-Za-z_]+", database)
-    server_url = target_url.set(drivername="mysql+pymysql", database="")
-    server_engine = sa.create_engine(server_url, future=True)
-    with server_engine.begin() as conn:
-        conn.execute(sa.text(f"DROP DATABASE IF EXISTS `{database}`"))
+    server = sa.create_engine(target_url.set(database=""), poolclass=sa.pool.NullPool)
+    with server.begin() as conn:
         conn.execute(
             sa.text(
-                f"CREATE DATABASE `{database}` "
+                f"CREATE DATABASE IF NOT EXISTS `{database}` "
                 "CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
             )
         )
-    server_engine.dispose()
-
-    # Run Alembic in a subprocess: migrations/env.py imports app.config at
-    # module load, and this process has already imported it with placeholder
-    # values. A clean subprocess with DB_URI set to the explicit target is
-    # both safer and closer to production operation.
-    import subprocess
+        # SHOW TABLES also includes views. Check before running any migrations.
+        if conn.execute(sa.text(f"SHOW TABLES FROM `{database}`")).first():
+            raise MigrationError(f"Target database {database} is not empty")
 
     env = dict(os.environ)
     env["DB_URI"] = target_url.render_as_string(hide_password=False)
@@ -215,7 +241,121 @@ def build_target_schema(target_url: sa.URL) -> None:
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         check=True,
         env=env,
+        cwd=ROOT,
     )
+
+
+def checksum_row(row: dict[str, Any]) -> bytes:
+    # JSON framing distinguishes delimiters and literal "<NULL>" from SQL NULL.
+    return json.dumps([canonical(value) for value in row.values()]).encode() + b"\n"
+
+
+def copy_table(
+    source: sa.Connection, target: sa.Connection, table: sa.Table, batch_size: int
+) -> int:
+    columns = [c for c in table.columns if c.computed is None]
+    # Read JSON as text so psycopg doesn't turn JSON null into Python None.
+    fields = ", ".join(
+        f'CAST("{c.name}" AS text)' if isinstance(c.type, sa.JSON) else f'"{c.name}"'
+        for c in columns
+    )
+    quoted = ", ".join(f"`{c.name}`" for c in columns)
+    placeholders = ", ".join(f":{c.name}" for c in columns)
+    select = sa.text(f'SELECT {fields} FROM public."{table.name}" ORDER BY id')
+    insert = sa.text(f"INSERT INTO `{table.name}` ({quoted}) VALUES ({placeholders})")
+
+    def normalized(row):
+        return {
+            c.name: normalize(value, c) for c, value in zip(columns, row, strict=True)
+        }
+
+    count = 0
+    before = hashlib.sha256()
+    after = hashlib.sha256()
+    with source.execute(select.execution_options(yield_per=batch_size)) as rows:
+        for batch in rows.partitions(batch_size):
+            converted = [normalized(row) for row in batch]
+            for row in converted:
+                before.update(checksum_row(row))
+            target.execute(insert, converted)
+            count += len(converted)
+
+    read_back = sa.text(f"SELECT {quoted} FROM `{table.name}` ORDER BY id")
+    with target.execute(read_back.execution_options(yield_per=batch_size)) as rows:
+        for row in rows:
+            after.update(checksum_row(normalized(row)))
+    if before.digest() != after.digest():
+        raise MigrationError(f"Checksum mismatch in {table.name}")
+    print(f"{table.name}: rows={count} checksum_match=True", flush=True)
+    return count
+
+
+def validate_target(conn: sa.Connection) -> None:
+    # Re-enabling FOREIGN_KEY_CHECKS does not validate previously inserted rows.
+    for table in Base.metadata.tables.values():
+        for fk in table.foreign_keys:
+            child, parent = fk.parent, fk.column
+            orphan = (
+                sa.select(child)
+                .select_from(table.outerjoin(parent.table, child == parent))
+                .where(child.is_not(None), parent.is_(None))
+                .limit(1)
+            )
+            if conn.execute(orphan).first():
+                raise MigrationError(f"Broken reference in {table.name}.{child.name}")
+    for table in ("users", "mailbox"):
+        if conn.execute(
+            sa.text(
+                f"SELECT 1 FROM `{table}` WHERE email_local_canonical IS NULL "
+                "OR email_domain_lower IS NULL LIMIT 1"
+            )
+        ).first():
+            raise MigrationError(f"Missing generated email fields in {table}")
+    if conn.execute(
+        sa.text(
+            "SELECT 1 FROM custom_domain WHERE ownership_verified "
+            "AND ownership_verified_domain IS NULL LIMIT 1"
+        )
+    ).first():
+        raise MigrationError("Missing generated domain in custom_domain")
+
+
+def migrate(source: sa.Connection, target_url: sa.URL, batch_size: int) -> None:
+    source.execute(
+        sa.text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    )
+    source_columns = source.execute(
+        sa.text(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public'"
+        )
+    )
+    check_source_schema(set(source_columns))
+    floors = source_sequence_floors(source)
+    build_target_schema(target_url)
+    target = sa.create_engine(target_url, hide_parameters=True)
+    count = 0
+    with target.begin() as conn:
+        conn.execute(sa.text("SET FOREIGN_KEY_CHECKS=0"))
+        try:
+            for name, table in sorted(Base.metadata.tables.items()):
+                count += copy_table(source, conn, table, batch_size)
+        finally:
+            conn.execute(sa.text("SET FOREIGN_KEY_CHECKS=1"))
+        validate_target(conn)
+
+    # ALTER TABLE implicitly commits on MySQL. Only run after validation.
+    with target.begin() as conn:
+        for name in sorted(Base.metadata.tables):
+            max_id = conn.execute(
+                sa.text(f"SELECT COALESCE(MAX(id), 0) FROM `{name}`")
+            ).scalar_one()
+            start = max(floors[name], max_id, 0) + 1
+            conn.execute(sa.text(f"ALTER TABLE `{name}` AUTO_INCREMENT={start}"))
+    print(f"target_database={target_url.database}")
+    print(f"rows_total={count}")
+    print(f"tables_checked={len(floors)}")
+    print("VALIDATION OK")
 
 
 def main() -> int:
@@ -225,192 +365,19 @@ def main() -> int:
     if not source_dsn or not target_dsn:
         print("SOURCE_PG_DSN and TARGET_MYSQL_DSN are required", file=sys.stderr)
         return 2
-
-    target_url = sa.make_url(target_dsn)
-    target_database = target_url.database
-    if not target_database or not re.fullmatch(r"[0-9A-Za-z_]+", target_database):
-        print(f"Unsafe target database name: {target_database!r}", file=sys.stderr)
-        return 2
-    if target_database.lower() in FORBIDDEN_TARGET_DATABASES:
-        print(f"Refusing system database {target_database!r}", file=sys.stderr)
-        return 2
-    if target_database == "simplelogin" and not args.allow_production_schema:
-        print(
-            "Refusing target database 'simplelogin' without --allow-production-schema",
-            file=sys.stderr,
-        )
-        return 2
-    if target_url.drivername not in {"mysql", "mysql+pymysql"}:
-        print(
-            f"Target DSN must be MySQL, got {target_url.drivername!r}", file=sys.stderr
-        )
-        return 2
-
-    source_engine = sa.create_engine(source_dsn, future=True)
-    with source_engine.connect() as conn:
-        source_tables = {
-            row[0]
-            for row in conn.execute(
-                sa.text("SELECT tablename FROM pg_tables WHERE schemaname='public'")
-            ).fetchall()
-        }
-        sequence_floors: dict[str, int] = {}
-        for name, last_value, start_value in conn.execute(
-            sa.text(
-                "SELECT sequencename, last_value, start_value "
-                "FROM pg_sequences WHERE schemaname='public'"
-            )
-        ).fetchall():
-            if name.endswith("_id_seq"):
-                sequence_floors[name.removesuffix("_id_seq")] = int(
-                    last_value or start_value or 0
-                )
-
-    model_tables = set(Base.metadata.tables)
-    missing_models = sorted((source_tables - IGNORED_SOURCE_TABLES) - model_tables)
-    if missing_models:
-        print(f"Source tables without MySQL models: {missing_models}", file=sys.stderr)
+    try:
+        target_url = mysql_target(target_dsn, args.allow_production_schema)
+        source_url = sa.make_url(source_dsn)
+        if source_url.get_backend_name() != "postgresql":
+            raise MigrationError("Source DSN must be PostgreSQL")
+        if source_url.drivername == "postgresql":
+            source_url = source_url.set(drivername="postgresql+psycopg")
+        with sa.create_engine(source_url).connect() as source:
+            migrate(source, target_url, max(1, args.batch_size))
+    except MigrationError as exc:
+        print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
         return 1
-
-    build_target_schema(target_url)
-    target_engine = sa.create_engine(target_url, future=True)
-
-    summaries: list[dict[str, Any]] = []
-    with source_engine.connect() as sconn, target_engine.begin() as tconn:
-        tconn.execute(sa.text("SET FOREIGN_KEY_CHECKS=0"))
-        try:
-            for table_name in sorted(model_tables):
-                if table_name not in source_tables:
-                    summaries.append(
-                        {"table": table_name, "rows": 0, "match": True, "skipped": True}
-                    )
-                    continue
-                table = Base.metadata.tables[table_name]
-                source_columns = {
-                    row[0]
-                    for row in sconn.execute(
-                        sa.text(
-                            "SELECT column_name FROM information_schema.columns "
-                            "WHERE table_schema='public' AND table_name=:table"
-                        ),
-                        {"table": table_name},
-                    ).fetchall()
-                }
-                columns = [
-                    column.name
-                    for column in table.columns
-                    if (table_name, column.name) not in GENERATED_COLUMNS
-                    and column.name in source_columns
-                ]
-                select_sql = ", ".join(f'"{c}"' for c in columns)
-                source_rows = sconn.execute(
-                    sa.text(f'SELECT {select_sql} FROM "{table_name}"')
-                ).fetchall()
-                converted: list[dict[str, Any]] = []
-                for row in source_rows:
-                    converted.append(
-                        {
-                            name: normalize(value, table.columns[name])
-                            for name, value in zip(columns, row)
-                        }
-                    )
-
-                if converted:
-                    quoted = ", ".join(f"`{c}`" for c in columns)
-                    placeholders = ", ".join(f":{c}" for c in columns)
-                    stmt = sa.text(
-                        f"INSERT INTO `{table_name}` ({quoted}) VALUES ({placeholders})"
-                    )
-                    batch_size = max(1, args.batch_size)
-                    for offset in range(0, len(converted), batch_size):
-                        tconn.execute(stmt, converted[offset : offset + batch_size])
-
-                quoted = ", ".join(f"`{c}`" for c in columns)
-                target_rows = [
-                    {c: normalize(row[c], table.columns[c]) for c in columns}
-                    for row in tconn.execute(
-                        sa.text(f"SELECT {quoted} FROM `{table_name}`")
-                    )
-                    .mappings()
-                    .fetchall()
-                ]
-                source_checksum = checksum_rows(converted, columns)
-                target_checksum = checksum_rows(target_rows, columns)
-                match = source_checksum == target_checksum and len(converted) == len(
-                    target_rows
-                )
-                summaries.append(
-                    {
-                        "table": table_name,
-                        "rows": len(converted),
-                        "match": match,
-                        "skipped": False,
-                    }
-                )
-                print(
-                    f"{table_name}: rows={len(converted)} checksum_match={match}",
-                    flush=True,
-                )
-        finally:
-            tconn.execute(sa.text("SET FOREIGN_KEY_CHECKS=1"))
-
-    with target_engine.begin() as tconn:
-        for table_name in sorted(model_tables):
-            if "id" not in Base.metadata.tables[table_name].columns:
-                continue
-            max_id = int(
-                tconn.execute(
-                    sa.text(f"SELECT COALESCE(MAX(id), 0) FROM `{table_name}`")
-                ).scalar_one()
-            )
-            floor = int(sequence_floors.get(table_name, 0))
-            start = max(floor + 1, max_id + 1, 1)
-            tconn.execute(sa.text(f"ALTER TABLE `{table_name}` AUTO_INCREMENT={start}"))
-
-    mismatches = [row for row in summaries if not row["match"]]
-    print("\n=== SUMMARY ===")
-    print(f"target_database={target_database}")
-    print(f"rows_total={sum(row['rows'] for row in summaries)}")
-    print(f"tables_checked={sum(1 for row in summaries if not row['skipped'])}")
-    print(f"checksum_mismatches={len(mismatches)}")
-    for row in mismatches:
-        print(f"MISMATCH {row['table']}: rows={row['rows']}")
-
-    with target_engine.begin() as tconn:
-        for table_name in ("users", "mailbox"):
-            nulls = tconn.execute(
-                sa.text(
-                    f"SELECT COUNT(*) FROM `{table_name}` "
-                    "WHERE email_local_canonical IS NULL OR email_domain_lower IS NULL"
-                )
-            ).scalar_one()
-            print(f"generated_nulls[{table_name}]={nulls}")
-            if nulls:
-                mismatches.append(
-                    {
-                        "table": f"{table_name}:generated_nulls",
-                        "rows": int(nulls),
-                        "match": False,
-                    }
-                )
-        bad_domains = tconn.execute(
-            sa.text(
-                "SELECT COUNT(*) FROM custom_domain "
-                "WHERE ownership_verified AND ownership_verified_domain IS NULL"
-            )
-        ).scalar_one()
-        print(f"generated_nulls[custom_domain.ownership_verified_domain]={bad_domains}")
-        if bad_domains:
-            mismatches.append(
-                {
-                    "table": "custom_domain:ownership_verified_domain",
-                    "rows": int(bad_domains),
-                    "match": False,
-                }
-            )
-
-    print("VALIDATION OK" if not mismatches else "VALIDATION FAILED")
-    return 1 if mismatches else 0
+    return 0
 
 
 if __name__ == "__main__":

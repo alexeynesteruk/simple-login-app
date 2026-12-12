@@ -1,6 +1,5 @@
 import tldextract
 from flask import jsonify, request, g
-from sqlalchemy import desc
 
 from app.alias_suffix import get_alias_suffixes
 from app.api.base import api_bp, require_api_auth
@@ -9,6 +8,41 @@ from app.db import Session
 from app.log import LOG
 from app.models import AliasUsedOn, Alias
 from app.utils import convert_to_id
+
+
+def _get_options():
+    user = g.user
+    hostname = request.args.get("hostname")
+    options = {
+        "can_create": user.can_create_new_alias(),
+        "prefix_suggestion": "",
+    }
+
+    if hostname:
+        # Prefer the most recently used address that is still outside the trash.
+        alias = (
+            Session.query(Alias)
+            .join(AliasUsedOn, AliasUsedOn.alias_id == Alias.id)
+            .filter(
+                Alias.user_id == user.id,
+                Alias.delete_on.is_(None),
+                AliasUsedOn.hostname == hostname,
+            )
+            .order_by(AliasUsedOn.created_at.desc(), AliasUsedOn.id.desc())
+            .first()
+        )
+        if alias:
+            LOG.d("found alias %s %s %s", alias, hostname, user)
+            options["recommendation"] = {"alias": alias.email, "hostname": hostname}
+
+        if DISABLE_TLDEXTRACT_FETCH:
+            extractor = tldextract.TLDExtract(suffix_list_urls=())
+            ext = extractor(hostname)
+        else:
+            ext = tldextract.extract(hostname)
+        options["prefix_suggestion"] = convert_to_id(ext.domain)
+
+    return options, get_alias_suffixes(user)
 
 
 @api_bp.route("/v4/alias/options")
@@ -30,52 +64,7 @@ def options_v4():
 
 
     """
-    user = g.user
-    hostname = request.args.get("hostname")
-
-    ret = {
-        "can_create": user.can_create_new_alias(),
-        "suffixes": [],
-        "prefix_suggestion": "",
-    }
-
-    # recommendation alias if exist
-    if hostname:
-        # put the latest used alias first
-        # Don't select User: it isn't joined to the other tables, so it made a
-        # cartesian product with the whole users table
-        q = (
-            Session.query(AliasUsedOn, Alias)
-            .filter(
-                AliasUsedOn.alias_id == Alias.id,
-                Alias.user_id == user.id,
-                AliasUsedOn.hostname == hostname,
-            )
-            .order_by(desc(AliasUsedOn.created_at))
-        )
-
-        r = q.first()
-        if r:
-            _, alias = r
-            LOG.d("found alias %s %s %s", alias, hostname, user)
-            ret["recommendation"] = {"alias": alias.email, "hostname": hostname}
-
-    # custom alias suggestion and suffix
-    if hostname:
-        # keep only the domain name of hostname, ignore TLD and subdomain
-        # for ex www.groupon.com -> groupon
-        if DISABLE_TLDEXTRACT_FETCH:
-            # extract domain without fetching from the online database
-            extractor = tldextract.TLDExtract(suffix_list_urls=())
-            ext = extractor(hostname)
-        else:
-            ext = tldextract.extract(hostname)
-        prefix_suggestion = ext.domain
-        prefix_suggestion = convert_to_id(prefix_suggestion)
-        ret["prefix_suggestion"] = prefix_suggestion
-
-    suffixes = get_alias_suffixes(user)
-
+    ret, suffixes = _get_options()
     # custom domain should be put first
     ret["suffixes"] = list([suffix.suffix, suffix.signed_suffix] for suffix in suffixes)
 
@@ -108,52 +97,7 @@ def options_v5():
 
 
     """
-    user = g.user
-    hostname = request.args.get("hostname")
-
-    ret = {
-        "can_create": user.can_create_new_alias(),
-        "suffixes": [],
-        "prefix_suggestion": "",
-    }
-
-    # recommendation alias if exist
-    if hostname:
-        # put the latest used alias first
-        # Don't select User: it isn't joined to the other tables, so it made a
-        # cartesian product with the whole users table
-        q = (
-            Session.query(AliasUsedOn, Alias)
-            .filter(
-                AliasUsedOn.alias_id == Alias.id,
-                Alias.user_id == user.id,
-                AliasUsedOn.hostname == hostname,
-            )
-            .order_by(desc(AliasUsedOn.created_at))
-        )
-
-        r = q.first()
-        if r:
-            _, alias = r
-            LOG.d("found alias %s %s %s", alias, hostname, user)
-            ret["recommendation"] = {"alias": alias.email, "hostname": hostname}
-
-    # custom alias suggestion and suffix
-    if hostname:
-        # keep only the domain name of hostname, ignore TLD and subdomain
-        # for ex www.groupon.com -> groupon
-        if DISABLE_TLDEXTRACT_FETCH:
-            # extract domain without fetching from the online database
-            extractor = tldextract.TLDExtract(suffix_list_urls=())
-            ext = extractor(hostname)
-        else:
-            ext = tldextract.extract(hostname)
-        prefix_suggestion = ext.domain
-        prefix_suggestion = convert_to_id(prefix_suggestion)
-        ret["prefix_suggestion"] = prefix_suggestion
-
-    suffixes = get_alias_suffixes(user)
-
+    ret, suffixes = _get_options()
     # custom domain should be put first
     ret["suffixes"] = [
         {

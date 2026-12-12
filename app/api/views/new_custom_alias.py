@@ -3,8 +3,10 @@ from flask import g
 from flask import jsonify, request
 
 from app import parallel_limiter
+from app.alias_mailbox_utils import has_usable_default_mailbox, MAX_MAILBOXES_PER_ALIAS
 from app.alias_suffix import check_suffix_signature, verify_prefix_suffix
 from app.alias_utils import check_alias_prefix
+from app.api.alias_validation import alias_input_error, mailbox_id_from_json
 from app.api.base import api_bp, require_api_auth
 from app.api.serializer import (
     serialize_alias_info_v2,
@@ -58,12 +60,16 @@ def new_custom_alias_v2():
         )
 
     hostname = request.args.get("hostname")
+    if hostname and len(hostname) > AliasUsedOn.hostname.type.length:
+        return jsonify(error="Hostname too long"), 400
 
     data = request.get_json()
     if not data:
         LOG.i(f"User {user} tried to create an alias with empty data")
         return jsonify(error="request body cannot be empty"), 400
 
+    if error := alias_input_error(data):
+        return jsonify(error=error), 400
     alias_prefix = data.get("alias_prefix", "")
     if not isinstance(alias_prefix, str) or not alias_prefix:
         LOG.i(f"User {user} tried to create alias with invalid prefix")
@@ -94,6 +100,8 @@ def new_custom_alias_v2():
         return jsonify(error="wrong alias prefix or suffix"), 400
 
     full_alias = alias_prefix + alias_suffix
+    if len(full_alias) > Alias.email.type.length:
+        return jsonify(error="Alias address too long"), 400
     if (
         Alias.get_by(email=full_alias)
         or DeletedAlias.get_by(email=full_alias)
@@ -109,12 +117,8 @@ def new_custom_alias_v2():
             400,
         )
 
-    default_mailbox = Mailbox.get(user.default_mailbox_id)
-    try:
-        if default_mailbox:
-            ensure_mailbox_assignable(default_mailbox)
-    except MailboxError:
-        LOG.i(f"User {user} tried to create an alias with a disabled default mailbox")
+    if not has_usable_default_mailbox(user):
+        LOG.i(f"User {user} tried to create an alias without an active default mailbox")
         return jsonify(error="Errors with Mailbox"), 400
 
     try:
@@ -128,12 +132,10 @@ def new_custom_alias_v2():
         LOG.d(f"User {user} tried to create an alias with invalid email {full_alias}")
         return jsonify(error="Email is not valid"), 400
 
-    Session.commit()
-    LOG.i(f"User {user} created custom alias {alias} via API (v2)")
-
     if hostname:
         AliasUsedOn.create(alias_id=alias.id, hostname=hostname, user_id=alias.user_id)
-        Session.commit()
+    Session.commit()
+    LOG.i(f"User {user} created custom alias {alias} via API (v2)")
 
     return (
         jsonify(alias=full_alias, **serialize_alias_info_v2(get_alias_info_v2(alias))),
@@ -174,16 +176,16 @@ def new_custom_alias_v3():
         )
 
     hostname = request.args.get("hostname")
+    if hostname and len(hostname) > AliasUsedOn.hostname.type.length:
+        return jsonify(error="Hostname too long"), 400
 
     data = request.get_json()
     if not data:
         LOG.i(f"User {user} tried to create an alias with empty data")
         return jsonify(error="request body cannot be empty"), 400
 
-    if not isinstance(data, dict):
-        LOG.i(f"User {user} tried to create an alias with invalid format")
-        return jsonify(error="request body does not follow the required format"), 400
-
+    if error := alias_input_error(data):
+        return jsonify(error=error), 400
     alias_prefix_data = data.get("alias_prefix", "") or ""
 
     if not isinstance(alias_prefix_data, str):
@@ -203,7 +205,7 @@ def new_custom_alias_v3():
     note = data.get("note")
     name = data.get("name")
     if name:
-        name = name.replace("\n", "")
+        name = name.replace("\n", "").replace("\r", "")
     alias_prefix = convert_to_id(alias_prefix)
 
     if not check_alias_prefix(alias_prefix):
@@ -214,6 +216,14 @@ def new_custom_alias_v3():
     if not isinstance(mailbox_ids, list):
         LOG.i(f"User {user} tried to create an alias with invalid mailbox array")
         return jsonify(error="mailbox_ids must be an array of id"), 400
+    if len(mailbox_ids) > MAX_MAILBOXES_PER_ALIAS:
+        return jsonify(error="Too many mailboxes"), 400
+    try:
+        mailbox_ids = [mailbox_id_from_json(value) for value in mailbox_ids]
+    except ValueError:
+        return jsonify(error="Invalid mailbox_id"), 400
+    if len(mailbox_ids) != len(set(mailbox_ids)):
+        return jsonify(error="Duplicate mailbox_id"), 400
     mailboxes = []
     for mailbox_id in mailbox_ids:
         mailbox = Mailbox.get(mailbox_id)
@@ -248,6 +258,8 @@ def new_custom_alias_v3():
         return jsonify(error="wrong alias prefix or suffix"), 400
 
     full_alias = alias_prefix + alias_suffix
+    if len(full_alias) > Alias.email.type.length:
+        return jsonify(error="Alias address too long"), 400
     if (
         Alias.get_by(email=full_alias)
         or DeletedAlias.get_by(email=full_alias)
@@ -286,13 +298,10 @@ def new_custom_alias_v3():
             mailbox_id=mailboxes[i].id,
         )
 
-    Session.commit()
-
-    LOG.i(f"User {user} created custom alias {alias} via API (v3)")
-
     if hostname:
         AliasUsedOn.create(alias_id=alias.id, hostname=hostname, user_id=alias.user_id)
-        Session.commit()
+    Session.commit()
+    LOG.i(f"User {user} created custom alias {alias} via API (v3)")
 
     return (
         jsonify(alias=full_alias, **serialize_alias_info_v2(get_alias_info_v2(alias))),

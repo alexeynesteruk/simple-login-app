@@ -1,0 +1,23 @@
+http://app.31415926.xyz {
+	handle /.well-known/acme-challenge/* {
+		root * /srv/acme
+		file_server
+	}
+	handle {
+		redir https://app.31415926.xyz{uri} 308
+	}
+}
+https://app.31415926.xyz {
+	tls /etc/caddy/sl-tls/fullchain.pem /etc/caddy/sl-tls/privkey.pem
+	reverse_proxy sl-web:7777
+}
+
+http://smtp.31415926.xyz {
+	handle /.well-known/acme-challenge/* {
+		root * /srv/acme
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

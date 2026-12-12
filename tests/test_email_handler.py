@@ -141,6 +141,112 @@ def test_global_sender_blacklist_not_applied_when_contact_exists(flask_client):
     assert email_logs[0].blocked is False
 
 
+def test_forward_uses_exact_case_contact_before_lowercase_fallback(flask_client):
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    Session.flush()
+    address = "Ticket+AbC@example.org"
+    lower_contact = Contact.create(
+        user_id=user.id,
+        alias_id=alias.id,
+        website_email=address.lower(),
+        reply_email=f"{random_string()}@{EMAIL_DOMAIN}",
+        commit=True,
+    )
+    assert (
+        email_handler.get_or_create_contact(address, address.lower(), alias)
+        == lower_contact
+    )
+    exact_contact = Contact.create(
+        user_id=user.id,
+        alias_id=alias.id,
+        website_email=address,
+        reply_email=f"{random_string()}@{EMAIL_DOMAIN}",
+        block_forward=True,
+        commit=True,
+    )
+    assert (
+        email_handler.get_or_create_contact(address, address.lower(), alias)
+        == exact_contact
+    )
+
+
+def test_new_contact_preserves_case_but_blacklist_matches_lowercase(flask_client):
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    ForbiddenEnvelopeSender.create(
+        user_id=user.id, pattern=r"^ticket\+abc@", enabled=True, commit=True
+    )
+    address = "Ticket+AbC@example.org"
+    contact = email_handler.get_or_create_contact(address, "relay@example.org", alias)
+    assert contact.website_email == address
+    assert contact.block_forward
+
+
+@mail_sender.store_emails_test_decorator
+def test_reverse_envelope_sender_with_normal_from_header(flask_client, monkeypatch):
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    Session.flush()
+    contact = Contact.create(
+        user_id=user.id,
+        alias_id=alias.id,
+        website_email=random_email(),
+        reply_email=f"{random_string()}@{EMAIL_DOMAIN}",
+        commit=True,
+    )
+    alerts = []
+    monkeypatch.setattr(
+        email_handler, "send_email_at_most_times", lambda *args: alerts.append(args)
+    )
+    msg = EmailMessage()
+    msg[headers.FROM] = random_email()
+    msg[headers.TO] = alias.email
+    envelope = Envelope()
+    envelope.mail_from = contact.reply_email
+    envelope.rcpt_tos = [alias.email]
+    assert email_handler.handle(envelope, msg) == status.E200
+    assert alerts[0][:3] == (
+        user,
+        config.ALERT_FROM_ADDRESS_IS_REVERSE_ALIAS,
+        user.email,
+    )
+
+
+@pytest.mark.parametrize("spf_passes", [True, False])
+@mail_sender.store_emails_test_decorator
+def test_reply_from_verp_with_display_name_requires_strict_spf(
+    flask_client, monkeypatch, spf_passes
+):
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    Session.flush()
+    contact = Contact.create(
+        user_id=user.id,
+        alias_id=alias.id,
+        website_email=random_email(),
+        reply_email=f"{random_string()}@{EMAIL_DOMAIN}",
+        commit=True,
+    )
+    checks = []
+
+    def check_spf(*args, strict=False):
+        checks.append(strict)
+        return spf_passes
+
+    monkeypatch.setattr(email_handler, "spf_pass", check_spf)
+    msg = EmailMessage()
+    msg[headers.FROM] = f'"Doe, Jane" <{alias.mailbox.email}>'
+    msg[headers.TO] = contact.reply_email
+    envelope = Envelope()
+    envelope.mail_from = "bounces+123@" + alias.mailbox.email.split("@")[1]
+    envelope.rcpt_tos = [contact.reply_email]
+    result = email_handler.handle(envelope, msg)
+    assert checks == [True]
+    assert result == (status.E200 if spf_passes else status.E201)
+    assert len(mail_sender.get_stored_emails()) == int(spf_passes)
+
+
 def test_is_automatic_out_of_office():
     msg = EmailMessage()
     assert not is_automatic_out_of_office(msg)
@@ -961,6 +1067,73 @@ def _msg_with_ids(sl_id: str, other_id: str) -> EmailMessage:
     msg[headers.IN_REPLY_TO] = sl_id
     msg[headers.REFERENCES] = f"<before@x.com> {sl_id} {other_id}"
     return msg
+
+
+def _send_reply_with_message_id(alias, original_id):
+    contact = Contact.create(
+        user_id=alias.user_id,
+        alias_id=alias.id,
+        website_email=random_email(),
+        reply_email=f"{random_string()}@{EMAIL_DOMAIN}",
+        flush=True,
+    )
+    log = EmailLog.create(
+        user_id=alias.user_id,
+        contact_id=contact.id,
+        alias_id=alias.id,
+        is_reply=True,
+        commit=True,
+    )
+    msg = EmailMessage()
+    msg[headers.MESSAGE_ID] = original_id
+    email_handler.replace_original_message_id(alias, log, msg)
+    assert msg[headers.MESSAGE_ID] == log.sl_message_id
+    return log.sl_message_id
+
+
+def test_reply_reuses_original_message_id_only_for_same_user(flask_client):
+    user_a = create_new_user()
+    user_b = create_new_user()
+    original_id = f"<{random_string()}@mailbox.example>"
+    sl_id = f"<{random_string()}@{EMAIL_DOMAIN}>"
+    alias_a = _create_matching(user_a, sl_id, original_id)
+    alias_b = Alias.create_new_random(user_b)
+    Session.flush()
+    assert _send_reply_with_message_id(alias_a, original_id) == sl_id
+    other_sl_id = _send_reply_with_message_id(alias_b, original_id)
+    assert other_sl_id != sl_id
+    assert _send_reply_with_message_id(alias_b, original_id) == other_sl_id
+    msg = _msg_with_ids(other_sl_id, sl_id)
+    email_handler.replace_sl_message_id_by_original_message_id(msg, user_b)
+    assert msg[headers.REFERENCES] == f"<before@x.com> {original_id} {sl_id}"
+
+
+@pytest.mark.parametrize(
+    "prefix, suffix",
+    [("Ticket", "a"), ("x" * 768, "B")],
+    ids=["case", "long-shared-prefix"],
+)
+def test_reply_preserves_distinct_message_ids(flask_client, prefix, suffix):
+    user = create_new_user()
+    first = f"<{prefix}A@example.org>"
+    second = f"<{prefix}{suffix}@example.org>"
+    sl_id = f"<{random_string()}@{EMAIL_DOMAIN}>"
+    alias = _create_matching(user, sl_id, first)
+    other_sl_id = _send_reply_with_message_id(alias, second)
+    assert sl_id != other_sl_id
+    assert email_handler._get_sl_message_id_matchings_for_user(
+        [first, second], user.id
+    ) == {first: sl_id, second: other_sl_id}
+
+
+def test_reply_masks_oversized_message_id_without_storing_truncated_id(flask_client):
+    user = create_new_user()
+    alias = Alias.create_new_random(user)
+    Session.flush()
+    original_id = f"<{'x' * 1024}@example.org>"
+    sl_id = _send_reply_with_message_id(alias, original_id)
+    assert sl_id and sl_id != original_id
+    assert MessageIDMatching.get_by(sl_message_id=sl_id) is None
 
 
 def test_replace_sl_message_id_only_for_owner(flask_client):

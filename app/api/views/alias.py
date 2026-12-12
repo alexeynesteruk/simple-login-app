@@ -8,6 +8,11 @@ from flask import request
 from app import alias_utils, alias_delete
 from app.alias_audit_log_utils import emit_alias_audit_log, AliasAuditLogAction
 from app.alias_mailbox_utils import set_mailboxes_for_alias
+from app.api.alias_validation import (
+    alias_input_error,
+    mailbox_id_from_json,
+    valid_alias_page,
+)
 from app.api.base import api_bp, require_api_auth
 from app.api.serializer import (
     AliasInfo,
@@ -57,15 +62,16 @@ def get_aliases():
 
     """
     user = g.user
-    try:
-        page_id = int(request.args.get("page_id"))
-    except (ValueError, TypeError):
-        return jsonify(error="page_id must be provided in request query"), 400
+    page_id = request.args.get("page_id", type=int)
+    if not valid_alias_page(page_id):
+        return jsonify(error="Provide a valid nonnegative page_id"), 400
 
-    query = None
     data = request.get_json(silent=True)
-    if data:
-        query = data.get("query")
+    if data is not None and not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+    query = data.get("query") if data else None
+    if query is not None and not isinstance(query, str):
+        return jsonify(error="query must be text"), 400
 
     alias_infos: [AliasInfo] = get_alias_infos_with_pagination(
         user, page_id=page_id, query=query
@@ -115,10 +121,9 @@ def get_aliases_v2():
 
     """
     user = g.user
-    try:
-        page_id = int(request.args.get("page_id"))
-    except (ValueError, TypeError):
-        return jsonify(error="page_id must be provided in request query"), 400
+    page_id = request.args.get("page_id", type=int)
+    if not valid_alias_page(page_id):
+        return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     pinned = "pinned" in request.args
     disabled = "disabled" in request.args
@@ -133,10 +138,12 @@ def get_aliases_v2():
     else:
         alias_filter = None
 
-    query = None
     data = request.get_json(silent=True)
-    if data:
-        query = data.get("query")
+    if data is not None and not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+    query = data.get("query") if data else None
+    if query is not None and not isinstance(query, str):
+        return jsonify(error="query must be text"), 400
 
     alias_infos: [AliasInfo] = get_alias_infos_with_pagination_v3(
         user, page_id=page_id, query=query, alias_filter=alias_filter
@@ -167,6 +174,11 @@ def delete_alias(alias_id):
     if not alias or alias.user_id != user.id:
         return jsonify(error="Forbidden"), 403
 
+    # A second delete_alias() call on a trashed alias would purge it.
+    # Preserve the original retention deadline when a client retries DELETE.
+    if alias.is_trashed():
+        return jsonify(deleted=True), 200
+
     LOG.i(f"User {user} is deleting alias {alias}")
     alias_delete.delete_alias(alias, user, AliasDeleteReason.ManualAction, commit=True)
 
@@ -190,7 +202,7 @@ def toggle_alias(alias_id):
     user = g.user
     alias: Alias = Alias.get(alias_id)
 
-    if not alias or alias.user_id != user.id:
+    if not alias or alias.user_id != user.id or alias.is_trashed():
         return jsonify(error="Forbidden"), 403
 
     alias_utils.change_alias_status(
@@ -222,10 +234,9 @@ def get_alias_activities(alias_id):
 
     """
     user = g.user
-    try:
-        page_id = int(request.args.get("page_id"))
-    except (ValueError, TypeError):
-        return jsonify(error="page_id must be provided in request query"), 400
+    page_id = request.args.get("page_id", type=int)
+    if not valid_alias_page(page_id):
+        return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     alias: Alias = Alias.get(alias_id)
 
@@ -282,8 +293,11 @@ def update_alias(alias_id):
     user = g.user
     alias: Alias = Alias.get(alias_id)
 
-    if not alias or alias.user_id != user.id:
+    if not alias or alias.user_id != user.id or alias.is_trashed():
         return jsonify(error="Forbidden"), 403
+
+    if error := alias_input_error(data):
+        return jsonify(error=error), 400
 
     changed_fields = []
     changed = False
@@ -294,7 +308,10 @@ def update_alias(alias_id):
         changed = True
 
     if "mailbox_id" in data:
-        mailbox_id = int(data.get("mailbox_id"))
+        try:
+            mailbox_id = mailbox_id_from_json(data["mailbox_id"])
+        except ValueError:
+            return jsonify(error="Invalid mailbox_id"), 400
         mailbox = Mailbox.get(mailbox_id)
         if not mailbox or mailbox.user_id != user.id or not mailbox.verified:
             return jsonify(error="Forbidden"), 400
@@ -309,9 +326,11 @@ def update_alias(alias_id):
         changed = True
 
     if "mailbox_ids" in data:
+        if not isinstance(data["mailbox_ids"], list):
+            return jsonify(error="mailbox_ids must be an array of id"), 400
         try:
-            mailbox_ids = [int(m_id) for m_id in data.get("mailbox_ids")]
-        except (ValueError, TypeError):
+            mailbox_ids = [mailbox_id_from_json(value) for value in data["mailbox_ids"]]
+        except ValueError:
             return jsonify(error="Invalid mailbox_id"), 400
         err = set_mailboxes_for_alias(
             user_id=user.id, alias=alias, mailbox_ids=mailbox_ids
@@ -326,11 +345,8 @@ def update_alias(alias_id):
     if "name" in data:
         # to make sure alias name doesn't contain linebreak
         new_name = data.get("name")
-        if new_name and len(new_name) > 128:
-            return jsonify(error="Name can't be longer than 128 characters"), 400
-
         if new_name:
-            new_name = new_name.replace("\n", "")
+            new_name = new_name.replace("\n", "").replace("\r", "")
         alias.name = new_name
         changed_fields.append("name")
         changed = True
@@ -398,10 +414,9 @@ def get_alias_contacts_route(alias_id):
 
     """
     user = g.user
-    try:
-        page_id = int(request.args.get("page_id"))
-    except (ValueError, TypeError):
-        return jsonify(error="page_id must be provided in request query"), 400
+    page_id = request.args.get("page_id", type=int)
+    if not valid_alias_page(page_id):
+        return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     alias: Alias = Alias.get(alias_id)
 

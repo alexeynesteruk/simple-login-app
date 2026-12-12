@@ -112,26 +112,19 @@ def delete_logs():
 
     total_deleted = 0
     batch_size = 500
-    # MySQL has no per-statement timeout equivalent for DELETE; the batches
-    # of 500 rows below already bound how long each statement can run.
-    queries_done = 0
-    cutoff_time = arrow.now().shift(days=-14)
-    rows_to_delete = EmailLog.filter(EmailLog.created_at < cutoff_time).count()
-    expected_queries = int(rows_to_delete / batch_size)
+    # MySQL supports LIMIT on single-table DELETE, but not inside an IN
+    # subquery. Raw DATETIME parameters must use the same UTC as ArrowType.
+    cutoff_time = arrow.utcnow().shift(days=-14).naive
     sql = text(
-        "DELETE FROM email_log WHERE id IN (SELECT id FROM email_log WHERE created_at < :cutoff_time order by created_at limit :batch_size)"
+        "DELETE FROM email_log WHERE created_at < :cutoff_time "
+        "ORDER BY created_at, id LIMIT :batch_size"
     )
-    str_cutoff_time = cutoff_time.isoformat()
-    while total_deleted < rows_to_delete:
+    while True:
         deleted_count = Session.execute(
-            sql, {"cutoff_time": str_cutoff_time, "batch_size": batch_size}
+            sql, {"cutoff_time": cutoff_time, "batch_size": batch_size}
         ).rowcount
         Session.commit()
         total_deleted += deleted_count
-        queries_done += 1
-        LOG.i(
-            f"[{queries_done}/{expected_queries}] Deleted {total_deleted} EmailLog entries"
-        )
         if deleted_count < batch_size:
             break
 
@@ -139,21 +132,22 @@ def delete_logs():
 
 
 def delete_refused_emails():
-    for refused_email in (
-        RefusedEmail.filter_by(deleted=False).order_by(RefusedEmail.id).all()
+    now = arrow.utcnow()
+    for refused_email in RefusedEmail.iter_by_id(
+        filters=[RefusedEmail.deleted.is_(False), RefusedEmail.delete_at <= now]
     ):
-        if arrow.now().shift(days=1) > refused_email.delete_at >= arrow.now():
-            LOG.d("Delete refused email %s", refused_email)
-            if refused_email.path:
-                s3.delete(refused_email.path)
-
-            s3.delete(refused_email.full_report_path)
-
-            # do not set path and full_report_path to null
-            # so we can check later that the files are indeed deleted
-            refused_email.delete_at = arrow.now()
-            refused_email.deleted = True
-            Session.commit()
+        LOG.d("Delete refused email %s", refused_email)
+        for path in (refused_email.path, refused_email.full_report_path):
+            if path:
+                try:
+                    s3.delete(path)
+                except FileNotFoundError:
+                    # A previous run may have removed only the first file.
+                    pass
+        # Retain the paths so deletion can be checked later.
+        refused_email.delete_at = now
+        refused_email.deleted = True
+        Session.commit()
 
     LOG.d("Finish delete_refused_emails")
 

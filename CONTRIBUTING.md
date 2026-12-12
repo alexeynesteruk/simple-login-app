@@ -3,7 +3,7 @@ Thanks for taking the time to contribute! 🎉👍
 Before working on a new feature, please get in touch with us at dev[at]simplelogin.io to avoid duplication.
 We can also discuss the best way to implement it.
 
-The project uses Flask, Python3.7+ and requires Postgres 12+ as dependency.
+This fork uses Flask, Python 3.12 and MySQL 8.4. The PostgreSQL migration history in `migrations/versions_pg` is archived.
 
 ## General Architecture
 
@@ -20,9 +20,9 @@ SimpleLogin backend consists of 2 main components:
 ## Install dependencies
 
 The project requires:
-- Python 3.10 and uv to manage dependencies
-- Node v10 for front-end.
-- Postgres 13+
+- Python 3.12 and uv to manage dependencies
+- Node 22 for front-end.
+- MySQL 8.4, Redis and Docker for integration tests
 
 First, install all dependencies by running the following command.
 Feel free to use `virtualenv` or similar tools to isolate development environment.
@@ -34,7 +34,7 @@ uv sync
 On Mac, sometimes you might need to install some other packages via `brew`:
 
 ```bash
-brew install pkg-config libffi openssl postgresql@13
+brew install pkg-config libffi openssl uv
 ```
 
 You also need to install `gpg` tool, on Mac it can be done with:
@@ -62,45 +62,37 @@ To install it in your development environment.
 
 ## Run tests
 
-For most tests, you will need to have `redis` installed and started on your machine (listening on port 6379 and, for the Unix socket tests, on `/tmp/redis/redis.sock` accessible to the user running the tests; those use Redis database 1).
+Tests use a local Redis instance with TCP and Unix socket access.
+Use a dedicated instance. Skip this setup if one is already listening on both endpoints.
 
 ```bash
-docker pull redis:latest
-docker run -d --name redis -p 6379:6379 redis:latest redis-server
+mkdir -p /tmp/redis
+docker run -d --name sl-test-redis --user "$(id -u):$(id -g)" \
+  -p 127.0.0.1:6379:6379 -v /tmp/redis:/run/redis redis:7 redis-server \
+  --unixsocket /run/redis/redis.sock --unixsocketperm 700 --save ''
 ```
 
-Run tests using the following command:
+On Docker Desktop or Colima, a socket created inside the VM might not work from
+macOS. In that case run a local Redis server with the same socket path.
 
 ```bash
 sh scripts/run-test.sh
+# Or pass pytest arguments
+sh scripts/run-test.sh -q tests/test_email_handler.py
 ```
 
-You can also run tests using a local Postgres DB to speed things up. This can be done by
-
-- creating a database role for the current user by:
-
-```bash
-sudo -u postgres createuser --superuser --createdb "$(whoami)"
-sudo -u postgres psql -c "ALTER ROLE $(whoami) WITH PASSWORD 'mypassword'";
-```
-
-- creating an empty test DB and running the database migrations by:
+The script starts a temporary MySQL 8.4 container on a free loopback port,
+migrates it, runs pytest and removes that container, including on test failure.
+For repeated runs you can instead keep your own test database on port 13306.
+Use this only if the port is available.
 
 ```bash
-export PGPASSWORD=mypassword
-dropdb test || true && \
-createdb test && \
-cp example.env .env && \
-DB_URI=postgresql://localhost:5432/test uv run alembic upgrade head
-```
-
-- replacing the `DB_URI` in `tests/test.env` file by `DB_URI=postgresql://localhost:5432/test`
-
-- then running all tests with:
-
-```bash
-export PGPASSWORD=mypassword
-uv run pytest -c pytest.ci.ini
+docker run -d --name sl-test-db -p 127.0.0.1:13306:3306 \
+  -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=test \
+  -e MYSQL_RANDOM_ROOT_PASSWORD=yes mysql:8.4
+# Once the server is ready
+env -u DB_URI CONFIG=tests/test.env uv run --locked alembic upgrade head
+uv run --locked pytest
 ```
 
 ## Run the code locally
@@ -117,23 +109,20 @@ To run the code locally, please create a local setting file based on `example.en
 cp example.env .env
 ```
 
-You need to edit your .env to reflect the postgres exposed port, edit the `DB_URI` to:
-
-```
-DB_URI=postgresql://myuser:mypassword@localhost:15432/simplelogin
-```
-
-Run the postgres database:
+Run the development database on the separate port used by `example.env`.
+The following credentials are for local development only.
 
 ```bash
-docker run -d -e POSTGRES_PASSWORD=mypassword -e POSTGRES_USER=myuser -e POSTGRES_DB=simplelogin -p 15432:5432 postgres:13
+docker run -d --name sl-dev-db -p 127.0.0.1:13307:3306 \
+  -e MYSQL_DATABASE=simplelogin -e MYSQL_USER=myuser -e MYSQL_PASSWORD=mypassword \
+  -e MYSQL_RANDOM_ROOT_PASSWORD=yes mysql:8.4
 ```
 
-To run the server:
+After MySQL finishes initialization, populate a **fresh** development database and start the app.
 
-```
+```bash
 uv run alembic upgrade head && \
-uv run flask dummy-data && \
+uv run flask --app server dummy-data && \
 uv run python3 server.py
 ```
 
@@ -156,18 +145,14 @@ sh scripts/new-migration.sh
 Make sure to review the migration script before committing it.
 Sometimes (very rarely though), the automatically generated script can be incorrect.
 
-We cannot use the local database to generate migration script as the local database doesn't use migration.
-It is created via `db.create_all()` (cf `fake_data()` method). This is convenient for development and
-unit tests as we don't have to wait for the migration.
+The migration helper starts a disposable MySQL instance and runs the current
+Alembic chain there before generating a revision.
 
 ## Reset database
 
-There are two scripts to reset your local db to an empty state:
-
-- `scripts/reset_local_db.sh` will reset your development db to the latest migration version and add the development data needed to run the
-server.py locally.
-- `scripts/reset_test_db.sh` will reset your test db to the latest migration without adding the dev server data to prevent interferring with
-the tests.
+These commands **erase all data** in their named local containers above.
+`scripts/reset_local_db.sh` resets `sl-dev-db` and adds sample data.
+`scripts/reset_test_db.sh` resets `sl-test-db` and applies migrations only.
 
 ## Code structure
 
@@ -258,28 +243,4 @@ Some features require a job handler (such as GDPR data export). To test such fea
 
 ```bash
 uv run python3 job_runner.py
-```
-
-# Setup for Mac
-
-There are several ways to setup Python and manage the project dependencies on Mac. For info we have successfully used this setup on a Mac silicon:
-
-```bash
-# we haven't managed to make python 3.12 work
-brew install python3.10
-
-# make sure to update the PATH so python, pip point to Python3
-# for us it can be done by adding "export PATH=/opt/homebrew/opt/python@3.10/libexec/bin:$PATH" to .zprofile
-
-# Although pipx is the recommended way to install uv,
-# install pipx via brew will automatically install python 3.12
-# and uv will then use python 3.12
-# so we recommend using uv this way instead
-curl -sSL https://install.python-uv.org | python3 -
-
-uv install
-
-# activate the virtualenv and you should be good to go!
-source .venv/bin/activate
-
 ```

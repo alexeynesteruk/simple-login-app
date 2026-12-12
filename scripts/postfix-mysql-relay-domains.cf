@@ -1,10 +1,14 @@
+# Alternative direct MySQL map for compatible servers only. VM-alpha uses
+# the verified local table from deploy/vm-alpha/sync-mail-domains.py.
 # Postfix mysql map: relay_domains (see docs/fork-and-deployment.md).
 # Install as /etc/postfix/mysql-relay-domains.cf with mode 0640 root:postfix
 # and reference it as proxy:mysql:/etc/postfix/mysql-relay-domains.cf.
 # Replace the host, credentials and service domain for the deployment.
 # Obtain the HeatWave CA bundle from the OCI console and install it at the
 # tls_CAfile path below before enabling verification.
-hosts = 10.0.1.187:3306
+# Map the certificate hostname to the private endpoint in /etc/hosts
+# on the Postfix host and verify resolution from the proxymap service.
+hosts = MySQL_Endpoint_Server:3306
 user = sl_postfix
 password = __SL_POSTFIX_PASSWORD__
 dbname = simplelogin

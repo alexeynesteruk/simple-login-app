@@ -1,0 +1,14 @@
+[Unit]
+Description=Update SimpleLogin Postfix routes from verified MySQL domains
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/sl-mail-domains
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/etc/postfix
+TimeoutStartSec=45

@@ -1,21 +1,9 @@
-$('.mailbox-select').multipleSelect();
-
 $(".enable-disable-alias").change(async function () {
   let aliasId = $(this).data("alias");
   let alias = $(this).data("alias-email");
 
-  await disableAlias(aliasId, alias);
-});
-
-function getHeaders() {
-  return {
-    "Content-Type": "application/json",
-    "X-Sl-Allowcookies": 'allow',
-  }
-}
-
-async function disableAlias(aliasId, alias) {
-  let oldValue;
+  const oldValue = !this.checked;
+  this.disabled = true;
   try {
     let res = await fetch(`/api/aliases/${aliasId}/toggle`, {
       method: "POST",
@@ -25,6 +13,7 @@ async function disableAlias(aliasId, alias) {
     if (res.ok) {
       let json = await res.json();
 
+      this.checked = json.enabled;
       if (json.enabled) {
         toastr.success(`${alias} is enabled`);
         $(`#send-email-${aliasId}`).removeClass("disabled");
@@ -34,15 +23,20 @@ async function disableAlias(aliasId, alias) {
       }
     } else {
       toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-      // reset to the original value
-      oldValue = !$(this).prop("checked");
-      $(this).prop("checked", oldValue);
+      this.checked = oldValue;
     }
   } catch (e) {
     toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    // reset to the original value
-    oldValue = !$(this).prop("checked");
-    $(this).prop("checked", oldValue);
+    this.checked = oldValue;
+  } finally {
+    this.disabled = false;
+  }
+});
+
+function getHeaders() {
+  return {
+    "Content-Type": "application/json",
+    "X-Sl-Allowcookies": 'allow',
   }
 }
 
@@ -88,7 +82,7 @@ $(".pin-alias").change(async function () {
   try {
     let res = await fetch(`/api/aliases/${aliasId}`, {
       method: "PUT",
-        headers: getHeaders(),
+      headers: getHeaders(),
       body: JSON.stringify({
         pinned: newValue,
       }),
@@ -145,36 +139,47 @@ function handleNoteBlur(aliasId) {
   document.getElementById(`note-focus-message-${aliasId}`).classList.add('d-none');
 }
 
-async function handleMailboxChange(aliasId) {
-  const mailboxSelect = document.getElementById(`mailbox-${aliasId}`);
-  const aliasEmail = mailboxSelect.dataset.aliasEmail;
-  const selectedOptions = mailboxSelect.selectedOptions;
-  const mailbox_ids = Array.from(selectedOptions).map((selectedOption) => selectedOption.value);
+$(".mailbox-select").multipleSelect().each(function () {
+  const select = $(this);
+  const {aliasId, aliasEmail} = this.dataset;
+  let saved = select.val();
+  let saving = false;
+  let pending;
 
-  if (mailbox_ids.length === 0) {
-    toastr.error("You must select at least a mailbox", "Error");
-    return;
-  }
-
-  try {
-    let res = await fetch(`/api/aliases/${aliasId}`, {
-      method: "PUT",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        mailbox_ids: mailbox_ids,
-      }),
-    });
-
-    if (res.ok) {
-      toastr.success(`Mailbox updated for ${aliasEmail}`);
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
+  // Send edits in order. A quick second click must not be overwritten by
+  // a slower first request. Restore the last confirmed selection on failure.
+  select.on("change", async function () {
+    pending = select.val();
+    if (saving) return;
+    saving = true;
+    try {
+      while (pending) {
+        const ids = pending;
+        pending = null;
+        if (!ids.length) {
+          toastr.error("Select at least one mailbox", "Error");
+        } else {
+          try {
+            const res = await fetch(`/api/aliases/${aliasId}`, {
+              method: "PUT",
+              headers: getHeaders(),
+              body: JSON.stringify({mailbox_ids: ids}),
+            });
+            if (!res.ok) throw new Error("Mailbox update failed");
+            saved = ids;
+            if (!pending) toastr.success(`Mailbox updated for ${aliasEmail}`);
+            continue;
+          } catch (err) {
+            toastr.error("Could not save the mailboxes. Please refresh and try again.");
+          }
+        }
+        if (!pending) select.multipleSelect("setSelects", saved, true);
+      }
+    } finally {
+      saving = false;
     }
-  } catch (e) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-  }
-
-}
+  });
+});
 
 async function handleDisplayNameChange(aliasId) {
   const nameInput = document.getElementById(`alias-name-${aliasId}`);
@@ -209,31 +214,33 @@ function handleDisplayNameBlur(aliasId) {
   document.getElementById(`display-name-focus-message-${aliasId}`).classList.add('d-none');
 }
 
-new Vue({
-  el: '#filter-app',
-  delimiters: ["[[", "]]"], // necessary to avoid conflict with jinja
-  data: {
-    showFilter: false,
-    showStats: false
-  },
-  methods: {
-    async toggleFilter() {
-      let that = this;
-      that.showFilter = !that.showFilter;
-      store.set('showFilter', that.showFilter);
+if (document.getElementById('filter-app')) {
+  new Vue({
+    el: '#filter-app',
+    delimiters: ["[[", "]]"], // necessary to avoid conflict with jinja
+    data: {
+      showFilter: false,
+      showStats: false
     },
+    methods: {
+      async toggleFilter() {
+        let that = this;
+        that.showFilter = !that.showFilter;
+        store.set('showFilter', that.showFilter);
+      },
 
-    async toggleStats() {
-      let that = this;
-      that.showStats = !that.showStats;
-      store.set('showStats', that.showStats);
+      async toggleStats() {
+        let that = this;
+        that.showStats = !that.showStats;
+        store.set('showStats', that.showStats);
+      }
+    },
+    async mounted() {
+      if (store.get("showFilter"))
+        this.showFilter = true;
+
+      if (store.get("showStats"))
+        this.showStats = true;
     }
-  },
-  async mounted() {
-    if (store.get("showFilter"))
-      this.showFilter = true;
-
-    if (store.get("showStats"))
-      this.showStats = true;
-  }
-});
+  });
+}

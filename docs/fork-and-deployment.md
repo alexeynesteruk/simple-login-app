@@ -1,11 +1,39 @@
 # Fork status and deployment runbook
 
 This fork (`alexeynesteruk/simple-login-app`) is a public GitHub fork of
-`simple-login/app` (forks inherit the parent's visibility; it cannot be made
-private while remaining a fork). It carries the full upstream history plus
-locally merged upstream pull requests that were still open upstream at sync
-time. Production runs on an Oracle Cloud ARM64 VM (`rescue-instance`,
-`app.31415926.xyz`).
+`simple-login/app` (forks inherit the parent's visibility). It carries the full
+upstream history plus locally merged pull requests that were still open
+upstream at sync time.
+
+As of December 12, 2026, VM-alpha runs the four SimpleLogin services in
+Docker. Production uses the `simplelogin` schema on the shared OCI MySQL
+HeatWave Free instance over a private TLS connection. The first MySQL
+release uses Alembic revision `f19d65bc0c84`. The former PostgreSQL 16
+container and application containers are stopped with restart disabled.
+
+**The migration is complete.** Both `app.31415926.xyz` and
+`smtp.31415926.xyz` have DNS-only A records for VM-alpha. The domain's MX
+is `10 smtp.31415926.xyz`. The PTR matches the SMTP hostname and the single
+SPF record is `v=spf1 mx ~all`. Direct forwarding and reverse-alias replies
+passed SPF, DKIM and DMARC at Gmail. The former VM is retained for recovery.
+
+Keep the custom-domain instructions in `simplelogin.env` aligned with
+the live MX. The trailing dot makes the mail server a fully qualified name.
+
+```dotenv
+URL=https://app.31415926.xyz
+EMAIL_DOMAIN=31415926.xyz
+EMAIL_SERVERS_WITH_PRIORITY=[(10, "smtp.31415926.xyz.")]
+DKIM_SELECTOR=dkim2026
+```
+
+The web host and the mail host have separate roles. Keep the web URL
+unchanged when updating the MX. Recreate the four application containers
+after changing the mounted environment file.
+
+For a separate installation still running PostgreSQL, see the
+[one-time import procedure](postgres-to-mysql.md). Production has already
+completed that import.
 
 ## Syncing with upstream
 
@@ -16,11 +44,9 @@ git merge --ff-only upstream/master   # or a regular merge once diverged
 git push origin master
 ```
 
-As of 2026-12-11 the fork is ~97 commits ahead of upstream (24 merged PRs +
-2 fork-branch commits + fix commits) and 0 behind. Re-triage newly opened
-upstream PRs before merging; several candidates need small fixes (see git
-history for the pattern: cherry-pick, apply the fix as a follow-up commit,
-run the targeted tests).
+The December 11 sync included 24 upstream PRs. Review future merges for
+PostgreSQL-only code and migrations. New revisions in this fork extend the
+MySQL history under `migrations/versions/`.
 
 ### CI note (fork gate)
 
@@ -30,135 +56,222 @@ with `github.repository == 'simple-login/app'`, so on this fork only `lint`
 and `test` run. Without the gate every `master` push fails in
 `docker/login-action` with "Username and password required".
 
-## Production deployment (ARM64 VM + managed MySQL)
+## VM-alpha operations
 
-Target layout after the PostgreSQL → MySQL migration:
+The live Compose manifest is `/opt/simplelogin/compose.yaml` on VM-alpha.
+[The repository manifest](../deploy/vm-alpha/compose.yaml) expects the
+private Docker bridge `sl-alpha`, the existing shared `vm-alpha-app-edge`
+network, a protected `.env` containing `SL_RELEASE` and `SL_MYSQL_IP`, and
+the files listed in its volume mounts.
+Keep those runtime files outside Git. Use the same bridge and gateway after
+a host restart. Only the application network can submit mail on its gateway.
 
-- Database: the existing free OCI MySQL HeatWave instance in
-  `oraclebusload742` (`MySQL.Free`, private endpoint `10.0.1.187:3306`),
-  schema `simplelogin`, application user `sl_app`, Postfix user
-  `sl_postfix` (SELECT-only on `custom_domain`). Provisioning template:
-  `scripts/oci-mysql-provisioning.sql`. The instance's only accepted
-  ingress must be TCP 3306 from the `rescue-instance` VNIC.
-- Containers: `sl-app` (127.0.0.1:7777), `sl-email` (127.0.0.1:20381),
-  `sl-job-runner`, `sl-cron` (yacron, `/home/ubuntu/simplelogin-crontab-selfhost.yml`).
-  There is no `sl-db` container after cutover. All app containers on network
-  `sl-network`, `--restart always`, image `simplelogin/app:<short-sha>`.
-- Mounts: `~/simplelogin.env` → `/code/.env` (root-owned 0600),
-  `~/dkim.key` / `~/dkim.pub.key`, `~/sl` → `/sl`, `~/sl/upload` → `/code/static/upload`.
-- Build tree: `~/simplelogin-build-<short-sha>` (plain tree, no `.git`).
+- Web and mail ingress listen on loopback ports 17777 and 20381. The web
+  worker and the email handler have separate readiness checks.
+- Each application container uses the same pinned native ARM64 image and
+  managed MySQL schema. The database certificate name is mapped to its private
+  endpoint inside the containers. The current certificate name is
+  `MySQL_Endpoint_Server`. Match the hostname in `DB_URI` to the certificate
+  and keep CA and identity checks enabled. The application account has
+  privileges on the SimpleLogin schema alone.
+- The shared Caddy proxy reaches only the web container at `sl-web:7777`.
+  [The Caddy site](../deploy/vm-alpha/Caddyfile.fragment) is active and
+  can be tested directly with the correct TLS hostname. Certbot on Alpha
+  manages a certificate covering both the web and SMTP names. Its
+  [deploy hook](../deploy/vm-alpha/deploy-cert) checks both names and the
+  key pair, installs the renewed files and reloads Caddy and Postfix.
+  Preserve the ACME webroot routes for both names on Alpha. The old
+  host's separate renewal for the web name has been retired.
+- The scheduler runs daily metrics and the five-minute retry of unsent
+  messages. Keep the curated file mounted. The upstream schedule includes
+  destructive maintenance such as permanent trash removal.
+- All four containers submit to the private bridge gateway on port 25.
+  Postfix on Alpha delivers inbound mail to the local email handler on
+  loopback port 20381. It sends directly to destination MX servers with
+  an empty `relayhost`. Public TCP 25 and 587 are restricted to
+  Alpha's VNIC. Submission on 587 requires STARTTLS and authenticated SASL.
+- Keep `sl-alpha-relay.service` disabled. Its temporary listener on 2525,
+  forwarding key authorization and old Nginx and Postfix routes are retired.
+  Recovery archives made before the switch contain the former relay settings.
+  Check `postconf relayhost myhostname` after any restore.
 
-One-time PostgreSQL → MySQL cutover:
+### Mail routing on Alpha
 
-1. Restore the frozen dump into a disposable PostgreSQL database.
-2. Run `scripts/oci-mysql-provisioning.sql` as the managed-instance admin
-   (replace the password placeholders locally; never commit real secrets).
-3. Add the single-host NSG/security-list ingress rule for TCP 3306 and
-   verify reachability from `rescue-instance` plus a negative test from an
-   unauthorized VCN host.
-4. Run `scripts/pg_to_mysql_transform.py --apply` with `SOURCE_PG_DSN` and
-   `TARGET_MYSQL_DSN` in the environment. It builds the checked-in MySQL
-   Alembic baseline, copies normalized rows, resynchronizes every
-   AUTO_INCREMENT from PostgreSQL sequence floors, and validates checksums
-   and generated columns.
-5. Install the templates in `scripts/postfix-mysql-*.cf` as
-   `/etc/postfix/mysql-*.cf` (mode `0640 root:postfix`), point Postfix at
-   `proxy:mysql:` maps, and verify with `postmap -q` as the `postfix` user.
-6. Point `DB_URI` at the managed endpoint with TLS
-   (`mysql+pymysql://sl_app:***@<managed-fqdn>:3306/simplelogin?ssl_ca=/etc/ssl/oci-mysql-ca.pem&ssl_check_hostname=true`),
-   recreate the four app containers, and run the verification in step 5.
-7. Keep the stopped PostgreSQL container/data for at least 14 days with
-   restart disabled, then retire it after a final archived dump.
+Postfix uses the same `hash:/etc/postfix/sl-domains` table for
+`relay_domains` and `transport_maps`. The [synchronizer](../deploy/vm-alpha/sync-mail-domains.py)
+reads the verified custom domains over TLS using a separate MySQL account
+with [SELECT on custom_domain](../scripts/oci-mysql-postfix-grant.sql).
+The primary domain is always included. The synchronizer validates the
+new table before replacing the active database. A failed query leaves the
+last verified routes in use. Check the timer and its last result whenever
+domains change.
 
-### 1. Backup (always first)
+On a new host, install `postfix`, `python3-pymysql`, `sasl2-bin` and the
+Cyrus SASL modules for LOGIN, PLAIN and sasldb. Restore the protected
+submission database and chroot copy. Keep port 25 free of SASL and
+require TLS before authentication on port 587. Limit trusted clients to
+loopback and the private SL bridge. Never add the entire VCN to `mynetworks`.
 
-```bash
-TS=$(date -u +%Y%m%dT%H%M%SZ); BK=~/backups/pre-<sha>-$TS; mkdir -p $BK
-DBU=$(sudo grep "^DB_URI" ~/simplelogin.env | sed -E "s#.*://([^:]+):.*#\1#")
-DBP=$(sudo grep "^DB_URI" ~/simplelogin.env | sed -E "s#.*://[^:]+:([^@]+)@.*#\1#")
-sudo docker exec -e PGPASSWORD="$DBP" sl-db pg_dump -U "$DBU" -d simplelogin -Fc > $BK/db.dump
-sudo tar czf $BK/config.tgz -C ~ simplelogin.env dkim.key dkim.pub.key simplelogin-crontab-selfhost.yml
-sudo docker exec -i sl-db pg_restore -l < $BK/db.dump | head   # verify TOC
-```
-
-Copy `db.dump` + `config.tgz` off-host before continuing.
-
-### 2. Build native ARM64 image
-
-Clone the fork on the VM, then adapt the Dockerfile for ARM (the committed
-Dockerfile pins `--platform=linux/amd64` and an x86_64 uv tarball):
-
-```bash
-git clone https://github.com/alexeynesteruk/simple-login-app.git ~/simplelogin-build-<sha>
-cd ~/simplelogin-build-<sha>
-sed -i "s|FROM --platform=linux/amd64 ubuntu:22.04|FROM ubuntu:22.04|" Dockerfile
-sed -i "s|FROM node:10.17.0-alpine AS npm|FROM node:18-alpine AS npm|" Dockerfile
-sed -i "s|uv-x86_64-unknown-linux-gnu.tar.gz|uv-aarch64-unknown-linux-gnu.tar.gz|g; s|/tmp/uv-x86_64-unknown-linux-gnu/|/tmp/uv-aarch64-unknown-linux-gnu/|g" Dockerfile
-# set ARG UV_HASH to the aarch64 tarball hash for the pinned UV_VERSION
-docker build -t simplelogin/app:<sha> .
-```
-
-Smoke-test the image with the full production mounts (env file, DKIM keys,
-`/sl` — omitting any of them breaks imports):
+Map the verified MySQL certificate hostname to the private DB address
+in the host's `/etc/hosts`. Install the CA at `/etc/ssl/oci-mysql-ca.pem`.
+Substitute the source VM's private IP and unique credentials in a private
+copy of [the provisioning SQL](../scripts/oci-mysql-provisioning.sql).
+Keep the lookup password in `/etc/simplelogin-postfix/mysql.password`
+with root ownership and mode 0600. Run the following from the checkout
+as root when installing the domain synchronizer.
 
 ```bash
-sudo docker run --rm --network sl-network \
-  -v /home/ubuntu/simplelogin.env:/code/.env:ro \
-  -v /home/ubuntu/dkim.key:/dkim.key:ro \
-  -v /home/ubuntu/dkim.pub.key:/dkim.pub.key:ro \
-  -v /home/ubuntu/sl:/sl \
-  simplelogin/app:<sha> python -c "import email_handler, server; print('imports OK')"
+install -D -m755 deploy/vm-alpha/sync-mail-domains.py /usr/local/libexec/sl-mail-domains
+install -m644 deploy/vm-alpha/sl-mail-domains.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl start sl-mail-domains.service
+postmap -q 31415926.xyz hash:/etc/postfix/sl-domains
+systemctl enable --now sl-mail-domains.timer
 ```
 
-### 3. Migrate
+### Service checks
+
+Run on Alpha with administrative privileges.
 
 ```bash
-sudo docker run --rm --network sl-network <same mounts> \
-  simplelogin/app:<sha> alembic upgrade head
-sudo docker run --rm --network sl-network <same mounts> \
-  simplelogin/app:<sha> alembic current   # expect: <head> (head)
+cd /opt/simplelogin
+docker compose config --quiet
+docker compose ps
+docker exec sl-app python -m scripts.http_probe
+docker exec sl-email python scripts/smtp_probe.py health
+docker exec sl-email python scripts/smtp_probe.py ready
+docker exec sl-app alembic current
+systemctl is-active postfix@- sl-mail-domains.timer certbot.timer
+systemctl show sl-alpha-relay.service -p ActiveState -p UnitFileState
+systemctl show sl-mail-domains.service -p Result -p ExecMainExitTimestamp
+postfix check
+postconf myhostname relayhost
+postqueue -p
+postmap -q 31415926.xyz hash:/etc/postfix/sl-domains
+dig +short MX 31415926.xyz
+dig +short A smtp.31415926.xyz
+dig +short -x "$(dig +short A smtp.31415926.xyz | head -1)"
+curl -fsS https://app.31415926.xyz/health
+curl -fsS https://app.31415926.xyz/version
+curl -fsS https://app.31415926.xyz/git
+curl -fsS --resolve app.31415926.xyz:443:127.0.0.1 https://app.31415926.xyz/version
 ```
 
-### 4. Recreate containers
+Expect the old relay to be inactive and disabled. Postfix should report
+`myhostname = smtp.31415926.xyz`, an empty `relayhost`, and the local
+transport `smtp:[127.0.0.1]:20381` for the domain. Check that the release
+tag reported by `/version` matches `SL_RELEASE`, and that `/git` returns
+the full commit used to build the image.
 
-Capture current params first (`docker inspect <c>` for Cmd, binds, ports,
-network). Stop and **rename** the old containers to
-`<name>-pre-<sha>` (rollback path), then `docker run -d` new ones with
-identical params on the new image.
-
-> **Restart-policy trap:** renamed rollback containers keep
-> `--restart always`. On the next VM reboot they auto-start and steal ports
-> 7777/20381 from the new containers (mixed-version mail handling).
-> Always `docker update --restart=no <old>` before rebooting the VM.
-
-### 5. Verify
+Keep database credentials, keys, SQL dumps, and uploaded files private.
+Before each release, make a consistent encrypted backup of the SimpleLogin
+schema and persistent files and verify the restore. Use a protected MySQL
+option file with certificate verification for logical backups. Leave the
+other schemas on the shared service untouched.
 
 ```bash
-curl -fsS https://app.31415926.xyz/health        # -> success
-curl -fsS https://app.31415926.xyz/auth/login     # -> 200, SimpleLogin page
-sudo docker exec sl-app python scripts/smtp_probe.py health --host sl-email --port 20381
-sudo docker exec sl-app python scripts/smtp_probe.py ready  --host sl-email --port 20381
-sudo docker logs --since 2m sl-app sl-email sl-job-runner | grep -iE "traceback|CRITICAL"
+set -euo pipefail
+umask 077
+mysqldump --defaults-extra-file="$HOME/.simplelogin-mysql.cnf" \
+  --single-transaction --no-tablespaces --set-gtid-purged=OFF \
+  --column-statistics=0 --hex-blob simplelogin | gzip > "simplelogin-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
-`/version` and `/git` show `dev` unless `app/build_info.py` is stamped at
-build time (cosmetic only).
+Use the MySQL client on a host with the private endpoint mapping, a CA
+bundle and `ssl-mode=VERIFY_IDENTITY`. Include `data/`, the protected
+environment files, signing keys, Compose manifest and curated schedule in
+the recovery set. Test restoring the dump into a disposable database.
 
-## VM package maintenance
+### Subsequent releases
 
-- Ubuntu 22.04 LTS (supported to 2027-04), kernel `6.8.0-1071-oracle` or newer.
-- `unattended-upgrades` is enabled (security origin; auto-reboot off), so
-  security patches land automatically but **kernels accumulate a
-  reboot-required flag**. Reboot every few months:
-  `sudo apt-get upgrade -y && sudo reboot`, then re-verify per step 5 above.
-- Docker Engine tracks the latest `docker-ce` jammy build. The managed
-  MySQL instance provides its own platform backups (1-day automatic
-  retention on the free shape); keep encrypted manual `mysqldump` copies
-  off-host as the longer recovery point.
+Build from a clean Git archive so that environment files, local changes and
+generated build metadata never enter the repository. Run from the checkout.
 
-Last full VM/app update before the MySQL migration branch: 2026-12-11
-(app `a5a9ea7b`, PostgreSQL alembic `c18048c40ed9`, Docker 29.10.2,
-kernel 6.8.0-1071-oracle). The MySQL branch replaces the PostgreSQL
-Alembic history with baseline `c3099496d35c` after the one-time transform;
-do not run the PostgreSQL (`versions_pg`) and MySQL (`versions`) histories
-against the same database.
+```bash
+set -euo pipefail
+REV=$(git rev-parse HEAD)
+SHA=${REV:0:12}
+BUILD_DIR=$(mktemp -d)
+git archive "$REV" | tar -x -C "$BUILD_DIR"
+"$BUILD_DIR/scripts/generate-build-info.sh" "$REV" "$SHA"
+docker build --platform linux/arm64 --label "org.opencontainers.image.revision=$REV" \
+  -t "simplelogin/app:$SHA" "$BUILD_DIR"
+docker image inspect --format '{{.Id}} {{.Architecture}}' "simplelogin/app:$SHA"
+```
+
+Set `ALPHA` to the SSH destination for VM-alpha. Transfer the image and
+compare the ID and architecture with the local output before proceeding.
+
+```bash
+docker save "simplelogin/app:$SHA" | gzip -1 | ssh "$ALPHA" 'sudo docker load'
+ssh "$ALPHA" "sudo docker image inspect --format '{{.Id}} {{.Architecture}}' simplelogin/app:$SHA"
+```
+
+On Alpha, work as root in `/opt/simplelogin`. Save the previous `.env`,
+`simplelogin.env` and `release` in a private backup directory. Retain the old
+image. Set `SL_RELEASE` in `.env` to the new 12-character tag. Compare
+`docker exec sl-app alembic current` with
+`docker compose run --rm --no-deps app alembic heads`. Check for changes to
+the Compose manifest, mounts and host services before replacing containers.
+
+**Unchanged schema.** Skip the migration. Keep web access available during
+replacement and let Postfix queue mail while the handler restarts. Recreate
+one service at a time with `docker compose up -d --no-deps --pull never SERVICE`.
+Check each service before replacing the next. If startup fails, restore
+the saved files and recreate affected services with the previous image.
+
+**Schema change.** Put the web interface into maintenance and defer SMTP
+delivery on the mail host. Run `docker compose stop app email job-runner cron`.
+Take and verify a final backup with writes stopped before running the
+following commands. Keep restart disabled on any renamed rollback
+containers so they cannot reclaim live ports on reboot.
+
+```bash
+cd /opt/simplelogin
+docker compose config --quiet
+docker compose run --rm --no-deps app alembic upgrade head
+docker compose up -d app email
+docker exec sl-app python -m scripts.http_probe
+docker exec sl-email python scripts/smtp_probe.py ready
+docker compose up -d job-runner cron
+```
+
+**After either path**, run the [service checks](#service-checks). Write the
+verified Compose tag to `/opt/simplelogin/release`. Confirm existing aliases
+before releasing deferred mail and restoring web access. Check the Postfix
+queue, `data/unsent/`, the next retry cycle and a normal forward and reply.
+
+After MySQL accepts writes, switching to the old PostgreSQL snapshot
+would discard new activity. Reconcile any new data before rollback.
+The older Message-ID unique index can reject valid current rows, and a
+downgrade of the metric columns can lose precision.
+
+### Retire the temporary relay
+
+Completed December 12, 2026. This sequence is retained for a future
+migration. Routine releases use the direct delivery configuration above.
+
+1. Verify Alpha from an external host. TCP 25 must accept the primary
+   domain and reject unauthorized relaying. TCP 587 must require STARTTLS
+   and reject unauthenticated clients. Both must present a valid certificate.
+   Check the HTTPS login, version and health on both origins.
+2. Authorize the old and new public IPs in the single SPF record. Allow
+   the prior TTL to expire before changing MX to `10 smtp.31415926.xyz`.
+   The new MX hostname must be DNS-only. Retain the original web A record
+   while the old IP sends mail because its PTR points to the web hostname.
+3. Confirm Alpha's PTR resolves to `smtp.31415926.xyz`, its A record
+   returns Alpha's IP, and outbound TCP 25 works. Verify the MX and SPF
+   changes from independent resolvers. Check both queues and preserve the
+   current relay setting. On Alpha only, run `postconf -X relayhost`,
+   `postfix check` and `postfix reload`. Verify the public sender IP,
+   forward and reply paths and Gmail authentication results. Restore the
+   previous relay setting and reload if delivery fails.
+4. Once the old outbound queue has drained, move the DNS-only web A record
+   to Alpha. Wait for the previous TTL and check the web, SMTP and
+   submission paths again. Confirm no client still depends on the old IP.
+   Remove its SPF authorization. Keep the DKIM keys and selector intact.
+5. Disable the SSH relay, close its temporary submission port and revoke
+   the dedicated forwarding key once no traffic uses the old path.
+   Preserve the direct port 25 bridge rule, the new certificate renewal hook,
+   and the last verified recovery set. Retiring the old VM or deleting its
+   disks requires a separate decision.

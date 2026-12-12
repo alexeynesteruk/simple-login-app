@@ -2,6 +2,7 @@ import dataclasses
 import secrets
 import uuid
 from email.message import Message
+from email.utils import getaddresses
 from enum import Enum
 from io import BytesIO
 from typing import Optional, Tuple
@@ -548,6 +549,12 @@ def get_mailbox_for_reply_phase(
         return mbox, False
     if not header_mail_from:
         return None, False
+    # The visible From can include a display name. The VERP fallback needs
+    # a single unambiguous mailbox and still requires strict SPF in handle_reply.
+    addresses = getaddresses([header_mail_from])
+    if len(addresses) != 1 or not is_valid_email(addresses[0][1]):
+        return None, False
+    header_mail_from = sanitize_email(addresses[0][1])
     envelope_from_domain = get_email_domain_part(envelope_mail_from)
     header_from_domain = get_email_domain_part(header_mail_from)
     if envelope_from_domain != header_from_domain:

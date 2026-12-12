@@ -402,13 +402,17 @@ class HibpNotifiedAlias(Base, ModelMixin):
 
 class Fido(Base, ModelMixin):
     __tablename__ = "fido"
-    credential_id = sa.Column(sa.String(1024), nullable=False)
+    credential_id = sa.Column(
+        sa.String(1024, collation="utf8mb4_0900_bin"), nullable=False
+    )
     uuid = sa.Column(
         sa.ForeignKey("users.fido_uuid", ondelete="cascade"),
         unique=False,
         nullable=False,
     )
-    public_key = sa.Column(sa.String(2048), nullable=False)
+    public_key = sa.Column(
+        sa.String(2048, collation="utf8mb4_0900_bin"), nullable=False
+    )
     sign_count = sa.Column(sa.BigInteger(), nullable=False)
     name = sa.Column(sa.String(128), nullable=False, unique=False)
     user_id = sa.Column(sa.ForeignKey("users.id", ondelete="cascade"), nullable=True)
@@ -1410,7 +1414,9 @@ class ActivationCode(Base, ModelMixin):
     __tablename__ = "activation_code"
 
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
+    )
 
     user = orm.relationship(User)
 
@@ -1477,7 +1483,12 @@ class MfaBrowser(Base, ModelMixin):
     __tablename__ = "mfa_browser"
 
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
-    token = sa.Column(sa.String(64), default=False, unique=True, nullable=False)
+    token = sa.Column(
+        sa.String(64, collation="utf8mb4_0900_bin"),
+        default=False,
+        unique=True,
+        nullable=False,
+    )
     expires = sa.Column(ArrowType, default=False, nullable=False)
 
     user = orm.relationship(User)
@@ -1602,7 +1613,9 @@ class RedirectUri(Base, ModelMixin):
 class AuthorizationCode(Base, ModelMixin):
     __tablename__ = "authorization_code"
 
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
+    )
     client_id = sa.Column(sa.ForeignKey(Client.id, ondelete="cascade"), nullable=False)
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
 
@@ -1631,7 +1644,7 @@ class AuthorizationCode(Base, ModelMixin):
 class OauthToken(Base, ModelMixin):
     __tablename__ = "oauth_token"
 
-    access_token = sa.Column(sa.String(128), unique=True)
+    access_token = sa.Column(sa.String(128, collation="utf8mb4_0900_bin"), unique=True)
     client_id = sa.Column(sa.ForeignKey(Client.id, ondelete="cascade"), nullable=False)
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
 
@@ -1691,14 +1704,16 @@ def generate_random_alias_email(
     random_email = random_email.lower().strip()
 
     # check that the client does not exist yet
-    if available_sl_email(random_email):
+    if available_sl_email(random_email) and not DomainDeletedAlias.get_by(
+        email=random_email
+    ):
         LOG.d("generate email %s", random_email)
         return random_email
 
     # Rerun the function
     LOG.w("email %s already exists, generate a new email", random_email)
     return generate_random_alias_email(
-        scheme=scheme, in_hex=in_hex, retries=retries - 1
+        scheme=scheme, in_hex=in_hex, alias_domain=alias_domain, retries=retries - 1
     )
 
 
@@ -1781,7 +1796,12 @@ class Alias(Base, ModelMixin):
     pinned = sa.Column(sa.Boolean, nullable=False, default=False, server_default="0")
 
     # used to transfer an alias to another user
-    transfer_token = sa.Column(sa.String(64), default=None, unique=True, nullable=True)
+    transfer_token = sa.Column(
+        sa.String(64, collation="utf8mb4_0900_bin"),
+        default=None,
+        unique=True,
+        nullable=True,
+    )
     transfer_token_expiration = sa.Column(
         ArrowType, default=arrow.utcnow, nullable=True
     )
@@ -2386,7 +2406,7 @@ class EmailLog(Base, ModelMixin):
 
     # SpamAssassin result
     is_spam = sa.Column(sa.Boolean, nullable=False, default=False, server_default="0")
-    spam_score = sa.Column(sa.Float, nullable=True)
+    spam_score = sa.Column(sa.Double, nullable=True)
     spam_status = sa.Column(sa.Text, nullable=True, default=None)
     # do not load this column
     spam_report = deferred(sa.Column(sa.JSON, nullable=True))
@@ -2635,7 +2655,9 @@ class EmailChange(Base, ModelMixin):
         index=True,
     )
     new_email = sa.Column(sa.String(256), unique=True, nullable=False)
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
+    )
     expired = sa.Column(ArrowType, nullable=False, default=_expiration_12h)
 
     user = orm.relationship(User)
@@ -2674,7 +2696,9 @@ class ApiKey(Base, ModelMixin):
     __tablename__ = "api_key"
 
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
-    code = sa.Column(sa.String(128), unique=True, nullable=False)
+    code = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
+    )
     name = sa.Column(sa.String(128), nullable=True)
     last_used = sa.Column(ArrowType, default=None)
     times = sa.Column(sa.Integer, default=0, nullable=False)
@@ -3250,7 +3274,9 @@ class MailboxActivation(Base, ModelMixin):
     mailbox_id = sa.Column(
         sa.ForeignKey(Mailbox.id, ondelete="cascade"), nullable=False, index=True
     )
-    code = sa.Column(sa.String(32), nullable=False, index=True)
+    code = sa.Column(
+        sa.String(32, collation="utf8mb4_0900_bin"), nullable=False, index=True
+    )
     tries = sa.Column(sa.Integer, default=0, nullable=False)
 
 
@@ -3686,46 +3712,46 @@ class Metric2(Base, ModelMixin):
     __tablename__ = "metric2"
     date = sa.Column(ArrowType, default=arrow.utcnow, nullable=False)
 
-    nb_user = sa.Column(sa.Float, nullable=True)
-    nb_activated_user = sa.Column(sa.Float, nullable=True)
-    nb_proton_user = sa.Column(sa.Float, nullable=True)
+    nb_user = sa.Column(sa.Double, nullable=True)
+    nb_activated_user = sa.Column(sa.Double, nullable=True)
+    nb_proton_user = sa.Column(sa.Double, nullable=True)
 
-    nb_premium = sa.Column(sa.Float, nullable=True)
-    nb_apple_premium = sa.Column(sa.Float, nullable=True)
-    nb_cancelled_premium = sa.Column(sa.Float, nullable=True)
-    nb_manual_premium = sa.Column(sa.Float, nullable=True)
-    nb_coinbase_premium = sa.Column(sa.Float, nullable=True)
-    nb_proton_premium = sa.Column(sa.Float, nullable=True)
+    nb_premium = sa.Column(sa.Double, nullable=True)
+    nb_apple_premium = sa.Column(sa.Double, nullable=True)
+    nb_cancelled_premium = sa.Column(sa.Double, nullable=True)
+    nb_manual_premium = sa.Column(sa.Double, nullable=True)
+    nb_coinbase_premium = sa.Column(sa.Double, nullable=True)
+    nb_proton_premium = sa.Column(sa.Double, nullable=True)
 
     # nb users who have been referred
-    nb_referred_user = sa.Column(sa.Float, nullable=True)
-    nb_referred_user_paid = sa.Column(sa.Float, nullable=True)
+    nb_referred_user = sa.Column(sa.Double, nullable=True)
+    nb_referred_user_paid = sa.Column(sa.Double, nullable=True)
 
-    nb_alias = sa.Column(sa.Float, nullable=True)
+    nb_alias = sa.Column(sa.Double, nullable=True)
 
     # Obsolete as only for the last 14 days
-    nb_forward = sa.Column(sa.Float, nullable=True)
-    nb_block = sa.Column(sa.Float, nullable=True)
-    nb_reply = sa.Column(sa.Float, nullable=True)
-    nb_bounced = sa.Column(sa.Float, nullable=True)
-    nb_spam = sa.Column(sa.Float, nullable=True)
+    nb_forward = sa.Column(sa.Double, nullable=True)
+    nb_block = sa.Column(sa.Double, nullable=True)
+    nb_reply = sa.Column(sa.Double, nullable=True)
+    nb_bounced = sa.Column(sa.Double, nullable=True)
+    nb_spam = sa.Column(sa.Double, nullable=True)
 
     # should be used instead
-    nb_forward_last_24h = sa.Column(sa.Float, nullable=True)
-    nb_block_last_24h = sa.Column(sa.Float, nullable=True)
-    nb_reply_last_24h = sa.Column(sa.Float, nullable=True)
-    nb_bounced_last_24h = sa.Column(sa.Float, nullable=True)
+    nb_forward_last_24h = sa.Column(sa.Double, nullable=True)
+    nb_block_last_24h = sa.Column(sa.Double, nullable=True)
+    nb_reply_last_24h = sa.Column(sa.Double, nullable=True)
+    nb_bounced_last_24h = sa.Column(sa.Double, nullable=True)
     # includes bounces for both forwarding and transactional email
-    nb_total_bounced_last_24h = sa.Column(sa.Float, nullable=True)
+    nb_total_bounced_last_24h = sa.Column(sa.Double, nullable=True)
 
-    nb_verified_custom_domain = sa.Column(sa.Float, nullable=True)
-    nb_subdomain = sa.Column(sa.Float, nullable=True)
-    nb_directory = sa.Column(sa.Float, nullable=True)
+    nb_verified_custom_domain = sa.Column(sa.Double, nullable=True)
+    nb_subdomain = sa.Column(sa.Double, nullable=True)
+    nb_directory = sa.Column(sa.Double, nullable=True)
 
-    nb_deleted_directory = sa.Column(sa.Float, nullable=True)
-    nb_deleted_subdomain = sa.Column(sa.Float, nullable=True)
+    nb_deleted_directory = sa.Column(sa.Double, nullable=True)
+    nb_deleted_subdomain = sa.Column(sa.Double, nullable=True)
 
-    nb_app = sa.Column(sa.Float, nullable=True)
+    nb_app = sa.Column(sa.Double, nullable=True)
 
 
 class DailyMetric(Base, ModelMixin):
@@ -3798,7 +3824,7 @@ class Payout(Base, ModelMixin):
     user_id = sa.Column(sa.ForeignKey("users.id", ondelete="cascade"), nullable=False)
 
     # in USD
-    amount = sa.Column(sa.Float, nullable=False)
+    amount = sa.Column(sa.Double, nullable=False)
 
     # BTC, PayPal, etc
     payment_method = sa.Column(sa.String(256), nullable=False)
@@ -3840,7 +3866,9 @@ class MessageIDMatching(Base, ModelMixin):
 
     # SimpleLogin Message ID
     sl_message_id = sa.Column(sa.String(512), unique=True, nullable=False)
-    original_message_id = sa.Column(sa.String(1024), nullable=False)
+    original_message_id = sa.Column(
+        sa.String(1024, collation="utf8mb4_bin"), nullable=False
+    )
 
     # to track what email_log that has created this matching
     email_log_id = sa.Column(
@@ -3848,12 +3876,12 @@ class MessageIDMatching(Base, ModelMixin):
     )
 
     __table_args__ = (
-        # Prefix unique: full column exceeds MySQL's 3072-byte key limit.
+        # The prefix speeds up searches. Compare the entire ID and scope by
+        # email_log.user_id in the handler, since neither is globally unique.
         sa.Index(
-            "uq_message_id_matching_original",
+            "ix_message_id_matching_original",
             "original_message_id",
-            unique=True,
-            mysql_length={"original_message_id": 768},
+            mysql_length={"original_message_id": 191},
         ),
     )
 
@@ -4180,7 +4208,12 @@ class ProviderComplaint(Base, ModelMixin):
 class PartnerApiToken(Base, ModelMixin):
     __tablename__ = "partner_api_token"
 
-    token = sa.Column(sa.String(50), unique=True, nullable=False, index=True)
+    token = sa.Column(
+        sa.String(50, collation="utf8mb4_0900_bin"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
     partner_id = sa.Column(
         sa.ForeignKey("partner.id", ondelete="cascade"), nullable=False, index=True
     )

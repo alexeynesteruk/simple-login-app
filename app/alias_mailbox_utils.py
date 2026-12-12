@@ -5,9 +5,20 @@ from typing import List, Optional
 from app.alias_audit_log_utils import emit_alias_audit_log, AliasAuditLogAction
 from app.db import Session
 from app.mailbox_utils import MailboxError, ensure_mailbox_assignable
-from app.models import Alias, AliasMailbox, Mailbox
+from app.models import Alias, AliasMailbox, Mailbox, User
 
-_MAX_MAILBOXES_PER_ALIAS = 20
+MAX_MAILBOXES_PER_ALIAS = 20
+
+
+def has_usable_default_mailbox(user: User) -> bool:
+    """Alias creation without an explicit destination needs a working mailbox."""
+    mailbox = user.default_mailbox
+    return (
+        mailbox is not None
+        and mailbox.user_id == user.id
+        and mailbox.verified
+        and mailbox.can_send_or_receive()
+    )
 
 
 class CannotSetMailboxesForAliasCause(Enum):
@@ -27,7 +38,7 @@ def set_mailboxes_for_alias(
 ) -> Optional[CannotSetMailboxesForAliasCause]:
     if len(mailbox_ids) == 0:
         return CannotSetMailboxesForAliasCause.EmptyMailboxes
-    if len(mailbox_ids) > _MAX_MAILBOXES_PER_ALIAS:
+    if len(mailbox_ids) > MAX_MAILBOXES_PER_ALIAS:
         return CannotSetMailboxesForAliasCause.TooManyMailboxes
 
     mailboxes = (

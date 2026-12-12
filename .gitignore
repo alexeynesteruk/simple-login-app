@@ -1,4 +1,5 @@
 .idea/
+.commandcode/
 *.pyc
 db.sqlite
 .env
@@ -15,3 +16,19 @@ venv/
 htmlcov
 adhoc
 .env.*
+simplelogin.env
+/dkim*.key
+/sl/
+
+# Private VM-alpha runtime files
+/deploy/vm-alpha/data/
+/deploy/vm-alpha/migration/
+/deploy/vm-alpha/staging/
+/deploy/vm-alpha/dkim*.key
+/deploy/vm-alpha/*.pem
+/deploy/vm-alpha/*.env
+/deploy/vm-alpha/*.dump
+/deploy/vm-alpha/*.tgz
+/deploy/vm-alpha/*.sql.gz
+deploy/vm-alpha/mail-handoff/
+deploy/vm-alpha/*.password

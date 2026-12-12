@@ -2,6 +2,14 @@
 *.pyc
 db.sqlite
 .env
+.env.*
+*.env
+!tests/test.env
+dkim*.key
+sl/
+backups/
+.commandcode/
+.ruff_cache/
 .pytest_cache
 .vscode
 .DS_Store
@@ -15,3 +23,16 @@ venv/
 .coverage
 htmlcov
 .git/
+
+# Private VM-alpha runtime files
+deploy/vm-alpha/data/
+deploy/vm-alpha/migration/
+deploy/vm-alpha/staging/
+deploy/vm-alpha/dkim*.key
+deploy/vm-alpha/*.pem
+deploy/vm-alpha/*.env
+deploy/vm-alpha/*.dump
+deploy/vm-alpha/*.tgz
+deploy/vm-alpha/*.sql.gz
+deploy/vm-alpha/mail-handoff/
+deploy/vm-alpha/*.password

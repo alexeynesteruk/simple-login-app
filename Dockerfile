@@ -1,13 +1,14 @@
 # Install npm packages
-FROM node:10.17.0-alpine AS npm
+FROM node:22-alpine AS npm
 WORKDIR /code
 COPY ./static/package*.json /code/static/
 RUN cd /code/static && npm ci
 
-FROM --platform=linux/amd64 ubuntu:22.04
+FROM ubuntu:22.04
 
 ARG UV_VERSION="0.10.12"
-ARG UV_HASH="ec72570c9d1f33021aa80b176d7baba390de2cfeb1abcbefca346d563bf17484"
+ARG UV_HASH_AMD64="ec72570c9d1f33021aa80b176d7baba390de2cfeb1abcbefca346d563bf17484"
+ARG UV_HASH_ARM64="0ed7d20f49f6b9b60d45fdfcac28f3ac01a671a6ef08672401ed2833423fea2a"
 
 # Keeps Python from generating .pyc files in the container
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -25,14 +26,16 @@ WORKDIR /code
 COPY pyproject.toml uv.lock .python-version ./
 
 # Install deps
-RUN apt-get update \
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) arch=x86_64; hash="$UV_HASH_AMD64" ;; \
+        arm64) arch=aarch64; hash="$UV_HASH_ARM64" ;; \
+        *) echo "Unsupported architecture" >&2; exit 1 ;; \
+    esac \
+    && apt-get update \
     && apt-get install -y curl netcat-traditional gcc python3-dev gnupg git libre2-dev build-essential pkg-config cmake ninja-build bash clang swaks \
-    && curl -sSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" > uv.tar.gz \
-    && echo "${UV_HASH}  uv.tar.gz" | sha256sum -c - \
-    && tar xf uv.tar.gz -C /tmp/ \
-    && mv /tmp/uv-x86_64-unknown-linux-gnu/uv /usr/bin/uv \
-    && mv /tmp/uv-x86_64-unknown-linux-gnu/uvx /usr/bin/uvx \
-    && rm -rf /tmp/uv* \
+    && curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" > uv.tar.gz \
+    && echo "${hash}  uv.tar.gz" | sha256sum -c - \
+    && tar xf uv.tar.gz -C /usr/bin --strip-components=1 \
     && rm -f uv.tar.gz \
     && uv python install `cat .python-version` \
     && export CMAKE_POLICY_VERSION_MINIMUM=3.5 \

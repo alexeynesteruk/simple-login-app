@@ -1,5 +1,6 @@
 import pytest
 
+from app.alias_delete import delete_alias
 from app.db import Session
 from app.errors import AliasDomainForbidden
 from app.models import Alias, Mailbox, AliasMailbox, User, CustomDomain
@@ -86,3 +87,25 @@ def test_alias_create_cannot_use_another_users_custom_domain():
         flush=True,
     )
     assert user_1_alias.custom_domain_id == user_1_custom_domain.id
+
+
+@pytest.mark.parametrize("in_trash", [False, True])
+def test_random_alias_retry_keeps_selected_domain(flask_client, monkeypatch, in_trash):
+    user = create_new_user()
+    domain = CustomDomain.create(
+        user_id=user.id, domain=random_domain(), ownership_verified=True
+    )
+    user.default_alias_custom_domain_id = domain.id
+    existing = Alias.create(
+        user_id=user.id,
+        email=f"existing@{domain.domain}",
+        mailbox_id=user.default_mailbox_id,
+    )
+    if in_trash:
+        delete_alias(existing, user, commit=True)
+    words = iter(("existing", "replacement"))
+    monkeypatch.setattr("app.models.random_words", lambda *args: next(words))
+
+    alias = Alias.create_new_random(user)
+    assert alias.email == f"replacement@{domain.domain}"
+    assert alias.custom_domain_id == domain.id

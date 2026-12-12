@@ -30,37 +30,38 @@ class PollingEventSource(EventSource):
     on_event. MySQL has no LISTEN/NOTIFY equivalent.
     """
 
-    def __init__(self):
-        pass
-
     def run(self, on_event: Callable[[SyncEvent], NoReturn]):
         LOG.info("Polling sync_event for unclaimed events")
         while True:
             try:
-                events = self.__poll()
-                for event in events:
+                ids = self.__poll()
+                for (event_id,) in ids:
                     try:
-                        if event.mark_as_taken():
+                        event = SyncEvent.get(event_id)
+                        if event and event.mark_as_taken():
                             on_event(event)
                         else:
-                            LOG.info(f"Event {event.id} was handled by another runner")
+                            LOG.info(f"Event {event_id} was handled by another runner")
                     except Exception as e:
-                        LOG.warning(f"Error processing event {event.id}: {e}")
-                    Session.close()  # Ensure we get a new connection and we don't leave a dangling tx
-                if not events:
-                    sleep(_POLL_INTERVAL_SECONDS)
+                        LOG.warning(f"Error processing event {event_id}: {e}")
+                    finally:
+                        Session.close()
             except Exception as e:
                 LOG.warning(f"Error polling events: {e}")
+                ids = []
+            finally:
+                # Even an empty SELECT starts a repeatable-read transaction.
+                # Release its snapshot before sleeping so new events appear.
                 Session.close()
+            if not ids:
                 sleep(_POLL_INTERVAL_SECONDS)
 
     def __poll(self):
-        # Poll for unclaimed events (oldest first), bounded to a batch so a
-        # backlog is drained promptly while idle polling stays cheap.
-        # mark_as_taken() re-checks taken_time IS NULL atomically, so
-        # concurrent runners cannot claim the same event.
+        # Keep IDs across session boundaries. Committing the first claim
+        # expires ORM objects and closing its session detaches the rest.
         return (
-            SyncEvent.filter(SyncEvent.taken_time.is_(None))
+            Session.query(SyncEvent.id)
+            .filter(SyncEvent.taken_time.is_(None))
             .order_by(SyncEvent.id)
             .limit(_POLL_BATCH_SIZE)
             .all()
@@ -92,10 +93,10 @@ class DeadLetterEventSource(EventSource):
         while True:
             try:
                 events = self.execute_loop(on_event)
-                Session.close()  # Ensure that we have a new connection and we don't have a dangling tx with a lock
-                if not events:
-                    LOG.debug("No dead letter events")
-                    sleep(_DEAD_LETTER_INTERVAL_SECONDS)
             except Exception as e:
                 LOG.warning(f"Error getting dead letter event: {e}")
+                events = []
+            finally:
+                Session.close()
+            if not events:
                 sleep(_DEAD_LETTER_INTERVAL_SECONDS)

@@ -1,5 +1,6 @@
 from flask import url_for
 
+from app.alias_delete import move_alias_to_trash
 from app.db import Session
 from app.models import AliasUsedOn, Alias
 from tests.api.utils import get_new_user_and_api_key
@@ -125,3 +126,17 @@ def test_different_scenarios_v5(flask_client):
     r = flask_client.get(url_for("api.options_v4", hostname="www.test.com"))
     assert r.json["recommendation"]["alias"] == alias.email
     assert r.json["recommendation"]["hostname"] == "www.test.com"
+
+
+def test_recommendation_skips_aliases_in_trash(flask_client):
+    user = login(flask_client)
+    hostname = "www.test.com"
+    active, trashed = Alias.create_new_random(user), Alias.create_new_random(user)
+    for alias in (active, trashed):
+        AliasUsedOn.create(alias_id=alias.id, hostname=hostname, user_id=user.id)
+    move_alias_to_trash(trashed, user, commit=True)
+
+    for endpoint in ("api.options_v4", "api.options_v5"):
+        response = flask_client.get(url_for(endpoint, hostname=hostname))
+        assert response.status_code == 200
+        assert response.json["recommendation"]["alias"] == active.email

@@ -1,5 +1,6 @@
 from http import HTTPStatus
 from random import Random
+from uuid import uuid4
 
 from app import config
 from app.extensions import limiter
@@ -19,6 +20,9 @@ _MAX_PER_MINUTE = 3
 
 @test_app.route(
     _ENDPOINT,
+    # Disposable databases reuse user IDs while the test Redis persists.
+    # Give this run a fresh limiter scope without clearing other Redis keys.
+    endpoint=f"test_rate_limit_{uuid4().hex}",
     methods=["GET"],
 )
 @limiter.limit(f"{_MAX_PER_MINUTE}/hour")

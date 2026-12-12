@@ -1,6 +1,7 @@
 import html
 import re
 
+import pytest
 from markupsafe import escape
 
 from flask import url_for
@@ -9,6 +10,7 @@ from app import config
 from app.db import Session
 from app.models import (
     Alias,
+    AliasGeneratorEnum,
     Mailbox,
 )
 from tests.utils import fix_rate_limit_after_request, login, random_token
@@ -27,7 +29,8 @@ def test_create_random_alias_success(flask_client):
     assert Alias.filter(Alias.user_id == user.id).count() == 2
 
 
-def test_alias_email_is_never_injected_into_an_event_handler(flask_client):
+@pytest.mark.parametrize("endpoint", ["dashboard.index", "dashboard.aliases"])
+def test_alias_email_is_never_injected_into_an_event_handler(flask_client, endpoint):
     """
     An alias local part can be chosen by an outsider (directory / catch-all
     auto-creation) and RFC 5322 atext allows ' and `. Interpolating alias.email
@@ -43,7 +46,8 @@ def test_alias_email_is_never_injected_into_an_event_handler(flask_client):
     alias.email = f"poc+x'-{marker}-'@{config.EMAIL_DOMAIN}"
     Session.commit()
 
-    r = flask_client.get(url_for("dashboard.index"))
+    params = {"alias_id": alias.id} if endpoint == "dashboard.aliases" else {}
+    r = flask_client.get(url_for(endpoint, **params))
     assert r.status_code == 200
     body = r.data.decode()
 
@@ -200,3 +204,63 @@ def test_mailbox_selector_hidden_when_no_admin_disabled_and_only_one_mailbox(
     # We check that either the select element doesn't exist for this alias
     # OR the text shows "Owned by" instead of a selector
     assert b"Owned by" in r.data or f'id="mailbox-{alias.id}"'.encode() not in r.data
+
+
+def test_random_alias_requires_usable_default_mailbox(flask_client):
+    user = login(flask_client)
+    user.default_mailbox.flags |= Mailbox.FLAG_ADMIN_DISABLED
+    Session.commit()
+    count = Alias.filter_by(user_id=user.id).count()
+    response = flask_client.post(
+        url_for("dashboard.index"),
+        data={"form-name": "create-random-email"},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"active default mailbox" in response.data
+    assert Alias.filter_by(user_id=user.id).count() == count
+
+
+def test_random_string_generator_is_available_on_dashboard(flask_client):
+    user = login(flask_client)
+    response = flask_client.get(url_for("dashboard.index"))
+    assert b"By Random String" in response.data
+
+    response = flask_client.post(
+        url_for("dashboard.index"),
+        data={
+            "form-name": "create-random-email",
+            "generator_scheme": AliasGeneratorEnum.random_string.value,
+        },
+    )
+    assert response.status_code == 302
+    alias = Alias.filter_by(user_id=user.id).order_by(Alias.id.desc()).first()
+    assert re.fullmatch(r"[a-z0-9]{9}", alias.email.split("@")[0])
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"page": -1},
+        {"page": 10**30},
+        {"filter": "mailbox:bad"},
+        {"filter": "directory:"},
+    ],
+)
+def test_invalid_alias_list_filters_do_not_break_dashboard(flask_client, params):
+    login(flask_client)
+    response = flask_client.get(url_for("dashboard.index", **params))
+    assert response.status_code == 200
+
+
+def test_invalid_generator_falls_back_to_user_preference(flask_client):
+    user = login(flask_client)
+    user.alias_generator = AliasGeneratorEnum.random_string.value
+    Session.commit()
+    response = flask_client.post(
+        url_for("dashboard.index"),
+        data={"form-name": "create-random-email", "generator_scheme": "bad"},
+    )
+    assert response.status_code == 302
+    alias = Alias.filter_by(user_id=user.id).order_by(Alias.id.desc()).first()
+    assert re.fullmatch(r"[a-z0-9]{9}", alias.email.split("@")[0])
