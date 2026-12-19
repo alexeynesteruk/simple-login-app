@@ -1,7 +1,21 @@
+# SimpleLogin
 
+[SimpleLogin](https://simplelogin.io) forwards email through aliases so you can keep your personal address private.
 
-[SimpleLogin](https://simplelogin.io) | Protect your online identity with email alias
----
+## Quick start
+
+**This fork runs on MySQL 8.4.** Build this checkout locally. The upstream Docker Hub image uses a different database.
+
+- For development, [install dependencies](CONTRIBUTING.md#install-dependencies) and [run the app locally](CONTRIBUTING.md#run-the-code-locally).
+- For a fresh server, start with the [prerequisites](#prerequisites) below.
+- For an existing installation, follow the [fork deployment and migration runbook](docs/fork-and-deployment.md).
+
+## Documentation
+
+The [guide index](docs/README.md) covers setup, mail delivery, and upgrades. See [running tests](CONTRIBUTING.md#run-tests) for local checks and [fork notes](#fork-notes) for the changes from upstream.
+
+## Fresh installation
+
 <p>
 <a href="https://chrome.google.com/webstore/detail/dphilobhebphkdjbpfohgikllaljmgbn">
     <img src="https://img.shields.io/chrome-web-store/rating/dphilobhebphkdjbpfohgikllaljmgbn?label=Chrome%20Extension">
@@ -28,14 +42,6 @@
 </p>
 
 ---
-
-Your email address is your **online identity**. When you use the same email address everywhere, you can be easily tracked.
-More information on https://simplelogin.io
-
-**This fork runs on MySQL 8.4.** These instructions are for a fresh installation.
-For an existing PostgreSQL deployment or an Oracle Cloud upgrade, follow the
-[fork deployment and migration runbook](docs/fork-and-deployment.md) first.
-Build this checkout locally. The upstream Docker Hub image uses a different database.
 
 Once you have your own SimpleLogin instance running, you can change the `API URL` in SimpleLogin's Chrome/Firefox extension, Android/iOS app to your server.
 

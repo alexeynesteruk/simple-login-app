@@ -41,7 +41,7 @@ completed that import.
 git remote add upstream https://github.com/simple-login/app.git   # once
 git fetch upstream master
 git merge --ff-only upstream/master   # or a regular merge once diverged
-git push origin master
+git push origin main
 ```
 
 The December 11 sync included 24 upstream PRs. Review future merges for
@@ -53,7 +53,7 @@ MySQL history under `migrations/versions/`.
 `.github/workflows/main.yml`'s `build` job pushes images to Docker Hub with
 upstream-only secrets (`DOCKER_USERNAME` / `DOCKER_PAT_TOKEN`). It is gated
 with `github.repository == 'simple-login/app'`, so on this fork only `lint`
-and `test` run. Without the gate every `master` push fails in
+and `test` run. Without the gate every `main` push fails in
 `docker/login-action` with "Username and password required".
 
 ## VM-alpha operations
