@@ -50,11 +50,9 @@ MySQL history under `migrations/versions/`.
 
 ### CI note (fork gate)
 
-`.github/workflows/main.yml`'s `build` job pushes images to Docker Hub with
-upstream-only secrets (`DOCKER_USERNAME` / `DOCKER_PAT_TOKEN`). It is gated
-with `github.repository == 'simple-login/app'`, so on this fork only `lint`
-and `test` run. Without the gate every `main` push fails in
-`docker/login-action` with "Username and password required".
+Both [SimpleLogin actions](../.github/workflows/main.yml) and [Build PR image](../.github/workflows/pr-image.yml) are disabled on this fork. Follow the [local test instructions](../CONTRIBUTING.md#run-tests) before releasing.
+
+If the main workflow resumes, lint and tests can run on this fork. Its publish job requires the upstream repository `simple-login/app`. The separate PR workflow can publish to `simplelogin/app-ci` when a maintainer applies the `build-image` label. Confirm the target registry before enabling it.
 
 ## VM-alpha operations
 

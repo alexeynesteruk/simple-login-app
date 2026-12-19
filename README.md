@@ -12,6 +12,8 @@
 
 ## Documentation
 
+**GitHub Actions is paused on this fork.** Run tests locally. Pushes and pull requests do not run hosted checks, and the `build-image` label does not publish a Docker image.
+
 The [guide index](docs/README.md) covers setup, mail delivery, and upgrades. See [running tests](CONTRIBUTING.md#run-tests) for local checks and [fork notes](#fork-notes) for the changes from upstream.
 
 ## Fresh installation
