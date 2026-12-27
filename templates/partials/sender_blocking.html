@@ -1,0 +1,154 @@
+<div class="card" id="blocked-domains">
+  <div class="card-body">
+    <h2 class="card-title">Sender blocking</h2>
+    <p>
+      Block a domain across your aliases. Each rule covers the exact domain.
+      To block a subdomain, add it separately.
+    </p>
+    <form method="post" action="#blocked-domains">
+      {{ csrf_form.csrf_token }}
+      <input type="hidden" name="form-name" value="blocked-domains-add">
+      <div class="form-group">
+        <label class="form-label" for="sender-domain">Sender domain</label>
+        <input id="sender-domain"
+               class="form-control"
+               name="domain-name"
+               placeholder="example.com"
+               spellcheck="false"
+               autocapitalize="none"
+               maxlength="{{ domain_max_length }}"
+               required>
+      </div>
+      <fieldset class="form-group">
+        <legend class="form-label">Who to block</legend>
+        <label class="custom-control custom-radio mb-2">
+          <input type="radio"
+                 class="custom-control-input"
+                 name="domain-scope"
+                 value="all"
+                 checked>
+          <span class="custom-control-label">
+            <strong>All senders</strong>
+            <span class="d-block text-muted">
+              Stop mail from this envelope sender domain, even for existing contacts.
+              The envelope sender can differ from the visible From address.
+            </span>
+          </span>
+        </label>
+        <label class="custom-control custom-radio">
+          <input type="radio"
+                 class="custom-control-input"
+                 name="domain-scope"
+                 value="new-contacts">
+          <span class="custom-control-label">
+            <strong>New contacts only</strong>
+            <span class="d-block text-muted">
+              Block a new contact when either the envelope sender or the From address matches.
+              Existing contacts keep their current settings.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+      <button class="btn btn-primary" type="submit">Block domain</button>
+      <a href="#blocked-behaviour" class="d-block mt-2">Change the response to blocked mail</a>
+    </form>
+    <hr>
+    <h3 class="h5">Your sender rules</h3>
+    <p class="text-muted">
+      Rules for new contacts can take up to five minutes to change.
+      Removing a rule leaves previously blocked contacts blocked.
+    </p>
+    {% if blocked_domains or user_sender_blacklist_entries %}
+
+      <ul class="list-group list-group-flush mb-3">
+        {% for entry in blocked_domains %}
+
+          <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between">
+            <div class="mr-2" style="min-width: 0; overflow-wrap: anywhere">
+              <strong>{{ entry.domain }}</strong>
+              <div class="small text-muted">All senders</div>
+            </div>
+            <form method="post" action="#blocked-domains">
+              {{ csrf_form.csrf_token }}
+              <input type="hidden" name="form-name" value="blocked-domains-remove">
+              <input type="hidden" name="domain_name" value="{{ entry.domain }}">
+              <input type="hidden" name="domain_id" value="{{ entry.id }}">
+              <button type="submit"
+                      class="btn btn-outline-danger btn-sm"
+                      aria-label="Remove all senders rule for {{ entry.domain }}">Remove</button>
+            </form>
+          </li>
+        {% endfor %}
+        {% for entry, domain in user_sender_blacklist_entries %}
+
+          <li class="list-group-item px-0 d-flex flex-wrap align-items-center justify-content-between">
+            <div class="mr-2" style="min-width: 0; overflow-wrap: anywhere">
+              {% if domain %}
+
+                <strong>{{ domain }}</strong>
+              {% else %}
+                <code>{{ entry.pattern }}</code>
+              {% endif %}
+              {% if not entry.enabled %}<span class="badge badge-secondary">Disabled</span>{% endif %}
+              <div class="small text-muted">
+                New contacts only
+                {% if entry.comment %}· {{ entry.comment }}{% endif %}
+              </div>
+            </div>
+            <form method="post" action="#blocked-domains">
+              {{ csrf_form.csrf_token }}
+              <input type="hidden" name="form-name" value="user-sender-blacklist-delete">
+              <input type="hidden" name="entry-id" value="{{ entry.id }}">
+              <button type="submit"
+                      class="btn btn-outline-danger btn-sm"
+                      aria-label="Remove new contacts rule for {{ domain or entry.pattern }}">Remove</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>You have no sender rules.</p>
+    {% endif %}
+    <div id="sender-blacklist">
+      <h3 class="h5">Advanced sender patterns</h3>
+      <p>
+        Use a regular expression to block new contacts. Patterns match anywhere in a sender address.
+        Use <code>^</code> for the start and <code>$</code> for the end.
+      </p>
+      <form method="post" action="#sender-blacklist">
+        {{ csrf_form.csrf_token }}
+        <input type="hidden" name="form-name" value="user-sender-blacklist-add">
+        <div class="row align-items-end">
+          <div class="col-12 col-md form-group">
+            <label for="sender-pattern" class="form-label">Pattern</label>
+            <input id="sender-pattern"
+                   name="pattern"
+                   class="form-control"
+                   placeholder="^no-?reply@"
+                   maxlength="255"
+                   spellcheck="false"
+                   autocapitalize="none"
+                   required>
+          </div>
+          <div class="col-12 col-md form-group">
+            <label for="sender-comment" class="form-label">Comment (optional)</label>
+            <input id="sender-comment" name="comment" class="form-control">
+          </div>
+          <div class="col-auto form-group">
+            <button type="submit" class="btn btn-outline-primary">Add pattern</button>
+          </div>
+        </div>
+      </form>
+    </div>
+    {% if global_sender_blacklist_entries %}
+
+      <h3 class="h5">Rules set by your administrator</h3>
+      <ul class="mb-0" style="overflow-wrap: anywhere">
+        {% for entry in global_sender_blacklist_entries %}
+
+          <li><code>{{ entry.pattern }}</code></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</div>

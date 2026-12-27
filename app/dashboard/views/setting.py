@@ -12,6 +12,7 @@ from flask import (
 from flask_login import login_required, current_user
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField
+from sqlalchemy.exc import IntegrityError
 from wtforms import StringField, validators
 
 from app import s3, user_settings
@@ -20,7 +21,7 @@ from app.config import (
     ALIAS_RANDOM_SUFFIX_LENGTH,
     CONNECT_WITH_PROTON,
 )
-from app.custom_domain_utils import sanitize_domain, can_blocked_domain_be_used
+from app.custom_domain_utils import CannotUseDomainReason, can_blocked_domain_be_used
 from app.dashboard.base import dashboard_bp
 from app.db import Session
 from app.extensions import limiter
@@ -40,11 +41,17 @@ from app.models import (
     PartnerSubscription,
     UnsubscribeBehaviourEnum,
     UserAliasDeleteAction,
+    User,
     ForbiddenEnvelopeSender,
     BlockedDomain,
 )
 from app.proton.proton_unlink import can_unlink_proton_account
 from app.regex_utils import validate_sender_blacklist_pattern
+from app.sender_blacklist import (
+    domain_pattern,
+    invalidate_sender_patterns,
+    pattern_domain,
+)
 from app.user_audit_log_utils import emit_user_audit_log, UserAuditLogAction
 from app.utils import (
     random_string,
@@ -85,12 +92,6 @@ def setting():
         pending_email = email_change.new_email
     else:
         pending_email = None
-
-    blocked_domains = (
-        BlockedDomain.filter_by(user_id=current_user.id)
-        .order_by(BlockedDomain.created_at.desc())
-        .all()
-    )
 
     if request.method == "POST":
         if not csrf_form.validate():
@@ -296,116 +297,19 @@ def setting():
             Session.commit()
             flash("Your preference has been updated", "success")
         elif request.form.get("form-name") == "blocked-domains-add":
-            domain = request.form.get("domain-name")
-
-            if not domain:
-                flash("Domain name is required", "error")
-                return redirect(url_for("dashboard.setting"))
-
-            new_domain = sanitize_domain(domain)
-            domain_forbidden_cause = can_blocked_domain_be_used(
-                current_user, new_domain
-            )
-
-            if domain_forbidden_cause:
-                flash(domain_forbidden_cause.message(new_domain), "error")
-                return redirect(url_for("dashboard.setting"))
-
-            BlockedDomain.create(user_id=current_user.id, domain=new_domain)
-
-            LOG.i(
-                f"A new blocked domain [{new_domain}] was added for user [{current_user.id}]"
-            )
-
-            Session.commit()
-            flash(f"Added blocked domain [{domain}]", "success")
-            return redirect(url_for("dashboard.setting"))
-        elif request.form.get("form-name") == "blocked-domains-remove":
-            domain_id = request.form.get("domain_id")
-            domain_name = request.form.get("domain_name")
-
-            if not domain_id:
-                flash("Domain Id is missing", "error")
-                return redirect(url_for("dashboard.setting"))
-
-            if not domain_name:
-                flash("Domain Name is missing", "error")
-                return redirect(url_for("dashboard.setting"))
-
-            domain = BlockedDomain.get(domain_id)
-            if not domain or domain.user_id != current_user.id:
-                LOG.e(
-                    f"Blocked domain with id [{domain_id}] not found or not owned by user [{current_user.id}] therefore couldn't be deleted"
-                )
-                flash(
-                    "Blocked domain not found or the user doesn't have access to it",
-                    "error",
-                )
-                return redirect(url_for("dashboard.setting"))
-
-            BlockedDomain.delete(domain.id)
-
-            LOG.i(
-                f"A blocked domain [{domain}] was deleted by user [{current_user.id}]"
-            )
-
-            Session.commit()
-            flash(f"Deleted blocked domain [{domain_name}]", "success")
-            return redirect(url_for("dashboard.setting"))
-
+            _block_domain()
+            return redirect(url_for("dashboard.setting", _anchor="blocked-domains"))
         elif request.form.get("form-name") == "user-sender-blacklist-add":
             pattern = (request.form.get("pattern") or "").strip()
             comment = (request.form.get("comment") or "").strip() or None
-
-            if len(pattern) > 255:
-                flash("Pattern too long (max 255 characters)", "warning")
-                return redirect(url_for("dashboard.setting") + "#sender-blacklist")
-
-            err = validate_sender_blacklist_pattern(pattern)
-            if err:
-                flash(err, "warning")
-                return redirect(url_for("dashboard.setting") + "#sender-blacklist")
-
-            ForbiddenEnvelopeSender.create(
-                user_id=current_user.id,
-                pattern=pattern,
-                enabled=True,
-                comment=comment,
-                commit=True,
-            )
-
-            emit_user_audit_log(
-                user=current_user,
-                action=UserAuditLogAction.AddSenderBlacklist,
-                message=f"Added sender blacklist pattern: {pattern}",
-                commit=True,
-            )
-            flash("Sender blacklist entry added", "success")
-            return redirect(url_for("dashboard.setting") + "#sender-blacklist")
-
+            _add_sender_pattern(pattern, comment)
+            return redirect(url_for("dashboard.setting", _anchor="sender-blacklist"))
+        elif request.form.get("form-name") == "blocked-domains-remove":
+            _remove_sender_rule(is_domain=True)
+            return redirect(url_for("dashboard.setting", _anchor="blocked-domains"))
         elif request.form.get("form-name") == "user-sender-blacklist-delete":
-            try:
-                entry_id = int(request.form.get("entry-id"))
-            except Exception:
-                flash("Invalid request", "warning")
-                return redirect(url_for("dashboard.setting") + "#sender-blacklist")
-
-            entry = ForbiddenEnvelopeSender.get_by(id=entry_id)
-            if entry is None or entry.user_id != current_user.id:
-                flash("Not found", "warning")
-                return redirect(url_for("dashboard.setting") + "#sender-blacklist")
-
-            Session.delete(entry)
-            Session.commit()
-
-            emit_user_audit_log(
-                user=current_user,
-                action=UserAuditLogAction.DeleteSenderBlacklist,
-                message=f"Deleted sender blacklist pattern: {entry.pattern}",
-                commit=True,
-            )
-            flash("Sender blacklist entry deleted", "success")
-            return redirect(url_for("dashboard.setting") + "#sender-blacklist")
+            _remove_sender_rule(is_domain=False)
+            return redirect(url_for("dashboard.setting", _anchor="blocked-domains"))
 
     manual_sub = ManualSubscription.get_by(user_id=current_user.id)
     apple_sub = AppleSubscription.get_by(user_id=current_user.id)
@@ -417,6 +321,12 @@ def setting():
     partner_sub_name = get_partner_subscription_and_name(current_user.id)
     if partner_sub_name:
         partner_sub, partner_name = partner_sub_name
+
+    blocked_domains = (
+        BlockedDomain.filter_by(user_id=current_user.id)
+        .order_by(BlockedDomain.created_at.desc())
+        .all()
+    )
 
     user_sender_blacklist_entries = (
         Session.query(ForbiddenEnvelopeSender)
@@ -457,7 +367,124 @@ def setting():
         ALIAS_RAND_SUFFIX_LENGTH=ALIAS_RANDOM_SUFFIX_LENGTH,
         connect_with_proton=CONNECT_WITH_PROTON,
         can_unlink_proton_account=can_unlink_proton_account(current_user),
-        user_sender_blacklist_entries=user_sender_blacklist_entries,
+        user_sender_blacklist_entries=[
+            (entry, pattern_domain(entry.pattern))
+            for entry in user_sender_blacklist_entries
+        ],
+        domain_max_length=BlockedDomain.domain.type.length,
         global_sender_blacklist_entries=global_sender_blacklist_entries,
         blocked_domains=blocked_domains,
     )
+
+
+def _block_domain():
+    scope = request.form.get("domain-scope", "all")
+    if scope not in ("all", "new-contacts"):
+        flash("Choose who to block.", "warning")
+        return
+    domain = request.form.get("domain-name", "").strip().lower().removesuffix(".")
+    reason = can_blocked_domain_be_used(
+        current_user, domain, new_contacts_only=scope == "new-contacts"
+    )
+    if reason:
+        if reason == CannotUseDomainReason.InvalidDomain:
+            flash(
+                "Enter a domain such as example.com, without an address or URL.",
+                "warning",
+            )
+        elif reason == CannotUseDomainReason.DomainAlreadyUsed:
+            flash(f"You already block all senders from {domain}.", "warning")
+        else:
+            flash(
+                "You cannot block a service domain or the domain of your own mailbox.",
+                "warning",
+            )
+        return
+
+    if scope == "new-contacts":
+        _add_sender_pattern(domain_pattern(domain), None)
+        return
+
+    BlockedDomain.create(user_id=current_user.id, domain=domain)
+    emit_user_audit_log(
+        user=current_user,
+        action=UserAuditLogAction.AddSenderBlacklist,
+        message=f"Blocked envelope domain: {domain}",
+    )
+    try:
+        Session.commit()
+    except IntegrityError as exc:
+        Session.rollback()
+        if exc.orig.args[0] != 1062:  # MySQL duplicate key from a concurrent addition
+            raise
+        flash(f"You already block all senders from {domain}.", "warning")
+        return
+    flash(f"Blocked all senders from {domain}.", "success")
+
+
+def _add_sender_pattern(pattern: str, comment: str | None):
+    if len(pattern) > 255 or (comment and len(comment.encode()) > 65535):
+        flash("The pattern or comment is too long.", "warning")
+        return
+    error = validate_sender_blacklist_pattern(pattern)
+    if error:
+        flash(error, "warning")
+        return
+
+    # The pattern column is unindexed TEXT. Serialize competing submissions
+    # for this account, then use a current read under MySQL's repeatable read.
+    user_id = current_user.id
+    Session.query(User.id).filter_by(id=user_id).with_for_update().one()
+    duplicate = (
+        Session.query(ForbiddenEnvelopeSender.id)
+        .filter(
+            ForbiddenEnvelopeSender.user_id == user_id,
+            ForbiddenEnvelopeSender.pattern.collate("utf8mb4_bin") == pattern,
+        )
+        .with_for_update(read=True)
+        .first()
+    )
+    if duplicate:
+        flash("You already have this sender rule.", "warning")
+        return
+
+    ForbiddenEnvelopeSender.create(
+        user_id=user_id, pattern=pattern, enabled=True, comment=comment
+    )
+    emit_user_audit_log(
+        user=current_user,
+        action=UserAuditLogAction.AddSenderBlacklist,
+        message=f"Added sender blacklist pattern: {pattern}",
+    )
+    Session.commit()
+    invalidate_sender_patterns(user_id)
+    flash("Added a sender rule for new contacts.", "success")
+
+
+def _remove_sender_rule(*, is_domain: bool):
+    user_id = current_user.id
+    entry_id = request.form.get("domain_id" if is_domain else "entry-id", type=int)
+    if not entry_id or not 0 < entry_id <= 2**31 - 1:
+        flash("Invalid sender rule.", "warning")
+        return
+    model = BlockedDomain if is_domain else ForbiddenEnvelopeSender
+    entry = model.filter_by(id=entry_id, user_id=user_id).with_for_update().first()
+    if not entry or (is_domain and entry.domain != request.form.get("domain_name")):
+        flash("Sender rule not found.", "warning")
+        return
+
+    detail = (
+        f"envelope domain: {entry.domain}"
+        if is_domain
+        else f"sender blacklist pattern: {entry.pattern}"
+    )
+    Session.delete(entry)
+    emit_user_audit_log(
+        user=current_user,
+        action=UserAuditLogAction.DeleteSenderBlacklist,
+        message=f"Deleted {detail}",
+    )
+    Session.commit()
+    if not is_domain:
+        invalidate_sender_patterns(user_id)
+    flash("Removed the sender rule.", "success")

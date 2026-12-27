@@ -5,6 +5,7 @@ from typing import List, Optional
 
 import arrow
 
+from app.blocked_domain_utils import is_domain_blocked
 from app.constants import JobType
 from app.db import Session
 from app.email_utils import get_email_domain_part
@@ -85,7 +86,7 @@ def is_valid_domain(domain: str) -> bool:
     if not labels:
         return False
     for label in labels:
-        if not _ALLOWED_DOMAIN_REGEX.match(label):
+        if not _ALLOWED_DOMAIN_REGEX.fullmatch(label):
             return False
     return True
 
@@ -109,14 +110,18 @@ def _is_sl_domain_or_subdomain(domain: str) -> bool:
     )
 
 
-def can_domain_be_used(user: User, domain: str) -> Optional[CannotUseDomainReason]:
+def can_domain_be_used(
+    user: User, domain: str, *, own_mailboxes_only: bool = False
+) -> Optional[CannotUseDomainReason]:
     if not is_valid_domain(domain):
         return CannotUseDomainReason.InvalidDomain
     elif _is_sl_domain_or_subdomain(domain):
         return CannotUseDomainReason.BuiltinDomain
     elif get_email_domain_part(user.email) == domain:
         return CannotUseDomainReason.DomainPartOfUserEmail
-    elif has_verified_mailbox_on_domain(domain):
+    elif has_verified_mailbox_on_domain(
+        domain, user_id=user.id if own_mailboxes_only else None
+    ):
         return CannotUseDomainReason.DomainUserInMailbox
     else:
         return None
@@ -144,14 +149,24 @@ def can_custom_domain_be_used(
 
 
 def can_blocked_domain_be_used(
-    user: User, domain: str
+    user: User, domain: str, *, new_contacts_only: bool = False
 ) -> Optional[CannotUseDomainReason]:
-    reason = can_domain_be_used(user, domain)
+    if (
+        len(domain) > BlockedDomain.domain.type.length
+        or "." not in domain
+        or domain.endswith(".")
+        or domain.rpartition(".")[2].isdigit()
+    ):
+        return CannotUseDomainReason.InvalidDomain
+
+    # A personal rule must not reveal whether someone else uses this domain.
+    # Custom domain registration still checks all verified mailboxes.
+    reason = can_domain_be_used(user, domain, own_mailboxes_only=True)
 
     if reason is not None:
         return reason
 
-    if BlockedDomain.get_by(user_id=user.id, domain=domain):
+    if not new_contacts_only and is_domain_blocked(user.id, domain):
         return CannotUseDomainReason.DomainAlreadyUsed
     else:
         return None

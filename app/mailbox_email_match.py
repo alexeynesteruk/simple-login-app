@@ -129,16 +129,16 @@ def users_matching_email(email: str):
     )
 
 
-def has_verified_mailbox_on_domain(domain: str) -> bool:
+def has_verified_mailbox_on_domain(domain: str, *, user_id: int | None = None) -> bool:
     """Whether a verified mailbox has an address on `domain` (uses the
     generated `email_domain_lower` column + ix_mailbox_verified_email_domain)."""
-    return (
-        Mailbox.filter(
-            Mailbox.verified,
-            Mailbox.email_domain_lower == domain.lower(),
-        ).first()
-        is not None
+    query = Mailbox.filter(
+        Mailbox.verified,
+        Mailbox.email_domain_lower == domain.lower(),
     )
+    if user_id is not None:
+        query = query.filter(Mailbox.user_id == user_id)
+    return query.first() is not None
 
 
 def is_email_admin_disabled(email: str) -> bool:

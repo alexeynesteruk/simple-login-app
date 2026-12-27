@@ -2,5 +2,14 @@ from app.models import BlockedDomain
 
 
 def is_domain_blocked(user_id: int, domain: str) -> bool:
-    """checks whether the provided domain is blocked for a given user"""
-    return BlockedDomain.filter_by(user_id=user_id, domain=domain).first() is not None
+    """Match the envelope domain exactly, including older rules saved with a root dot."""
+    if not domain or domain == "<>":
+        return False
+    domain = domain.lower().removesuffix(".")
+    return (
+        BlockedDomain.filter(
+            BlockedDomain.user_id == user_id,
+            BlockedDomain.domain.in_((domain, domain + ".")),
+        ).first()
+        is not None
+    )

@@ -275,66 +275,8 @@
       </div>
     </div>
     <!-- END Sender Format -->
-    <!-- Sender blacklist (per user) -->
-    <div class="card" id="sender-blacklist">
-      <div class="card-body">
-        <div class="card-title">Sender blacklist</div>
-        <div class="mb-3">
-          Automatically block new Contacts (and therefore forwarding) when the sender matches a blacklist pattern.
-          <br />
-          Patterns are regular expressions (regex) and are searched for anywhere in the sender address; use <code>^</code> and <code>$</code> to anchor them.
-          <br />
-          Examples: <code>@(spam|junk)-?domain\.com$</code>, <code>^no-?reply@.*</code>
-        </div>
-        <form method="post" action="#sender-blacklist" class="form-inline mb-3">
-          {{ csrf_form.csrf_token }}
-          <input type="hidden" name="form-name" value="user-sender-blacklist-add">
-          <input type="text"
-                 name="pattern"
-                 class="form-control mr-sm-2"
-                 placeholder="Regex pattern"
-                 style="min-width: 320px">
-          <input type="text"
-                 name="comment"
-                 class="form-control mr-sm-2"
-                 placeholder="Comment (optional)"
-                 style="min-width: 280px">
-          <button type="submit" class="btn btn-outline-primary">Add</button>
-        </form>
-        {% if user_sender_blacklist_entries and user_sender_blacklist_entries|length > 0 %}
+    {% include "partials/sender_blocking.html" %}
 
-          <ul class="mb-0">
-            {% for entry in user_sender_blacklist_entries %}
-
-              <li>
-                <code>{{ entry.pattern }}</code>
-                {% if entry.comment %}<span class="text-muted">— {{ entry.comment }}</span>{% endif %}
-                <form method="post" action="#sender-blacklist" style="display:inline">
-                  {{ csrf_form.csrf_token }}
-                  <input type="hidden" name="form-name" value="user-sender-blacklist-delete">
-                  <input type="hidden" name="entry-id" value="{{ entry.id }}">
-                  <button type="submit" class="btn btn-sm btn-link text-danger">Delete</button>
-                </form>
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <div class="text-muted">No entries yet.</div>
-        {% endif %}
-        {% if global_sender_blacklist_entries and global_sender_blacklist_entries|length > 0 %}
-
-          <hr />
-          <div class="mb-2"><b>Global blacklist (admin-managed)</b></div>
-          <ul class="mb-0">
-            {% for entry in global_sender_blacklist_entries %}
-
-              <li><code>{{ entry.pattern }}</code></li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-      </div>
-    </div>
-    <!-- END Sender blacklist -->
     <!-- Reverse-alias replacement -->
     <div class="card" id="reverse-alias-replacement-section">
       <div class="card-body">
@@ -529,10 +471,10 @@
     <!-- START Disabled alias/Blocked contact -->
     <div class="card" id="blocked-behaviour">
       <div class="card-body">
-        <div class="card-title">Disabled alias/Blocked contact</div>
+        <h2 class="card-title" id="blocked-response-title">Response to blocked mail</h2>
         <div class="mb-3">
-          When an email is sent to a <b>disabled</b> alias or sent from a <b>blocked</b> contact, you can decide what
-          response the sender should see.
+          Choose the response for disabled aliases, blocked contacts and
+          <a href="#blocked-domains">blocked domains</a>.
           <br />
           <b>Ignore</b> means they will see the message as delivered, but SimpleLogin won't actually forward it to you.
           This is the default option as you can start receiving the emails again
@@ -544,14 +486,16 @@
         <form method="post" action="#blocked-behaviour" class="form-inline">
           {{ csrf_form.csrf_token }}
           <input type="hidden" name="form-name" value="change-blocked-behaviour">
-          <select class="form-control mr-sm-2" name="blocked-behaviour">
+          <select class="form-control mr-sm-2"
+                  aria-labelledby="blocked-response-title"
+                  name="blocked-behaviour">
             <option value="{{ BlockBehaviourEnum.return_2xx.value }}"
                     {% if current_user.block_behaviour.value == BlockBehaviourEnum.return_2xx.value %}selected="selected"{% endif %}>
-              Ignore (the sender will see the email as delivered, but you won't receive anything).
+              Ignore
             </option>
             <option value="{{ BlockBehaviourEnum.return_5xx.value }}"
                     {% if current_user.block_behaviour.value == BlockBehaviourEnum.return_5xx.value %}selected="selected"{% endif %}>
-              Reject (the sender will be told that your alias does not exist).
+              Reject
             </option>
           </select>
           <button class="btn btn-outline-primary">Update</button>
@@ -633,56 +577,6 @@
       </div>
     </div>
     <!-- END Alias import/export -->
-    <!-- Blocked domains -->
-    <div class="card" id="blocked-domains">
-      <div class="card-body">
-        <div class="card-title">Blocked domains</div>
-        <div class="mb-3">You can add domains to prevent emails forwarded from them to your Mailbox.</div>
-        <hr />
-        <h4>New domain</h4>
-        <form method="post" action="#blocked-domains">
-          {{ csrf_form.csrf_token }}
-          <input type="hidden" name="form-name" value="blocked-domains-add">
-          <div class="form-group">
-            <input class="form-control mr-2"
-                   name="domain-name"
-                   placeholder="Domain to be blocked">
-          </div>
-          <button class="btn btn-outline-primary mt-2">Add</button>
-        </form>
-        {% if blocked_domains | length > 0 %}
-
-          <div class="mt-2">
-            <hr />
-            <h4>Blocked domains</h4>
-            <div class="row">
-              {% for blocked_domain in blocked_domains %}
-
-                <div class="col-6">
-                  <div class="my-2 p-2 card">
-                    <div class="row">
-                      <div class="col">
-                        <div class="py-2 font-weight-bold">{{ blocked_domain.domain }}</div>
-                      </div>
-                      <div class="col-2">
-                        <form method="post" action="#blocked-domains">
-                          {{ csrf_form.csrf_token }}
-                          <input type="hidden" name="form-name" value="blocked-domains-remove">
-                          <input type="hidden" name="domain_name" value="{{ blocked_domain.domain }}">
-                          <input type="hidden" name="domain_id" value="{{ blocked_domain.id }}">
-                          <button class="btn btn-link text-danger">Delete</button>
-                        </form>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
-      </div>
-    </div>
-    <!-- END Blocked domains -->
   </div>
 {% endblock %}
 {% block script %}
