@@ -11,6 +11,7 @@ Usage
     # additionally revoke the affected identities and their grants
     python -m commands.check_oidc_identity_drift --fix
 """
+
 import argparse
 import sys
 from typing import List, Optional

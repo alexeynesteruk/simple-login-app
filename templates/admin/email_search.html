@@ -1,4 +1,4 @@
-{% extends 'admin/master.html' %}
+{% extends "admin/master.html" %}
 
 {# This page renders its own header card: hide flask-admin's page title #}
 {% block page_title %}{% endblock %}
@@ -101,18 +101,18 @@
                         {% if user.paid_lifetime %}(Paid){% endif %}
                       </span>
                     {% elif active_sub %}
-                      {% if active_sub.__class__.__name__ == 'Subscription' %}
+                      {% if active_sub.__class__.__name__ == "Subscription" %}
 
                         <span class="badge badge-info">Paddle</span>
-                      {% elif active_sub.__class__.__name__ == 'AppleSubscription' %}
+                      {% elif active_sub.__class__.__name__ == "AppleSubscription" %}
                         <span class="badge badge-dark">Apple</span>
-                      {% elif active_sub.__class__.__name__ == 'ManualSubscription' %}
+                      {% elif active_sub.__class__.__name__ == "ManualSubscription" %}
                         <span class="badge badge-purple">Manual
                           {% if active_sub.is_giveaway %}(Giveaway){% endif %}
                         </span>
-                      {% elif active_sub.__class__.__name__ == 'CoinbaseSubscription' %}
+                      {% elif active_sub.__class__.__name__ == "CoinbaseSubscription" %}
                         <span class="badge badge-caution">Coinbase</span>
-                      {% elif active_sub.__class__.__name__ == 'PartnerSubscription' %}
+                      {% elif active_sub.__class__.__name__ == "PartnerSubscription" %}
                         <span class="badge badge-purple">Partner</span>
                       {% else %}
                         <span class="badge badge-secondary">{{ active_sub.__class__.__name__ }}</span>
@@ -129,14 +129,12 @@
 
                       <span class="text-success">Never</span>
                     {% elif sub_end %}
-                      <span class="{% if sub_end < now %}
-                       text-danger{% else %}text-success{% endif %}">{{ sub_end.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ sub_end.humanize() }}</small>
+                      <span class="{% if sub_end < now %} text-danger{% else %}text-success{% endif %}">{{ sub_end.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ sub_end.humanize() }}</small>
                     {% else %}
                       {% set sub_end_date = helper.subscription_end_date(active_sub) %}
                       {% if sub_end_date %}
 
-                        <span class="{% if sub_end_date < now %}
-                         text-danger{% else %}text-success{% endif %}">{{ sub_end_date.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ sub_end_date.humanize() }}</small>
+                        <span class="{% if sub_end_date < now %} text-danger{% else %}text-success{% endif %}">{{ sub_end_date.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ sub_end_date.humanize() }}</small>
                       {% else %}
                         <span class="text-muted">N/A</span>
                       {% endif %}
@@ -148,8 +146,7 @@
                   <tr>
                     <td class="text-muted text-nowrap py-1">Trial:</td>
                     <td class="py-1">
-                      <span class="{% if user.trial_end < now %}
-                       text-danger{% else %}text-info{% endif %}">{{ user.trial_end.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ user.trial_end.humanize() }}</small>
+                      <span class="{% if user.trial_end < now %} text-danger{% else %}text-info{% endif %}">{{ user.trial_end.format("YYYY-MM-DD") }}</span> <small class="text-muted">{{ user.trial_end.humanize() }}</small>
                     </td>
                   </tr>
                 {% endif %}
@@ -299,7 +296,7 @@
             {% if user.enable_otp or user.fido_uuid %}
 
               <form action="{{ url_for('admin_email_search.disable_2fa') }}"
-                    method="POST"
+                    method="post"
                     class="mb-2">
                 {{ csrf_form.csrf_token }}
                 <input type="hidden" name="user_id" value="{{ user.id }}">
@@ -321,7 +318,7 @@
             {% if user.delete_on %}
 
               <form action="{{ url_for('admin_email_search.stop_user_deletion') }}"
-                    method="POST"
+                    method="post"
                     class="mb-2">
                 {{ csrf_form.csrf_token }}
                 <input type="hidden" name="user_id" value="{{ user.id }}">
@@ -413,11 +410,11 @@
                   class="close text-white"
                   data-dismiss="modal"
                   aria-label="Close">
-            <span aria-hidden="true">&times;</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.mark_abuser') }}"
-              method="POST">
+              method="post">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
             <input type="hidden" name="user_id" value="{{ user.id }}">
@@ -462,11 +459,11 @@
                   class="close text-white"
                   data-dismiss="modal"
                   aria-label="Close">
-            <span aria-hidden="true">&times;</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.unmark_abuser') }}"
-              method="POST">
+              method="post">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
             <input type="hidden" name="user_id" value="{{ user.id }}">
@@ -512,11 +509,11 @@
                     class="close text-white"
                     data-dismiss="modal"
                     aria-label="Close">
-              <span aria-hidden="true">&times;</span>
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           <form action="{{ url_for('admin_email_search.delete_partner_link') }}"
-                method="POST"
+                method="post"
                 id="unlinkProtonForm{{ user.id }}">
             {{ csrf_form.csrf_token }}
             <div class="modal-body">
@@ -583,11 +580,11 @@
                   class="close text-white"
                   data-dismiss="modal"
                   aria-label="Close">
-            <span aria-hidden="true">&times;</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.delete_user') }}"
-              method="POST"
+              method="post"
               id="deleteUserForm{{ user.id }}">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
@@ -661,11 +658,11 @@
             <i class="fa fa-edit mr-2"></i>Confirm Update
           </h6>
           <button type="button" class="close text-white" data-dismiss="modal">
-            <span>&times;</span>
+            <span>×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.update_subdomain_quota') }}"
-              method="POST"
+              method="post"
               id="subdomainQuotaForm{{ user.id }}">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
@@ -698,11 +695,11 @@
             <i class="fa fa-edit mr-2"></i>Confirm Update
           </h6>
           <button type="button" class="close text-white" data-dismiss="modal">
-            <span>&times;</span>
+            <span>×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.update_directory_quota') }}"
-              method="POST"
+              method="post"
               id="directoryQuotaForm{{ user.id }}">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
@@ -781,11 +778,11 @@
                     class="close text-white"
                     data-dismiss="modal"
                     aria-label="Close">
-              <span aria-hidden="true">&times;</span>
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           <form action="{{ url_for('admin_email_search.toggle_alias_status') }}"
-                method="POST"
+                method="post"
                 id="disableAliasForm{{ alias.id }}">
             {{ csrf_form.csrf_token }}
             <div class="modal-body">
@@ -847,11 +844,11 @@
                     class="close text-white"
                     data-dismiss="modal"
                     aria-label="Close">
-              <span aria-hidden="true">&times;</span>
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           <form action="{{ url_for('admin_email_search.toggle_alias_status') }}"
-                method="POST"
+                method="post"
                 id="enableAliasForm{{ alias.id }}">
             {{ csrf_form.csrf_token }}
             <div class="modal-body">
@@ -911,11 +908,11 @@
                   class="close text-white"
                   data-dismiss="modal"
                   aria-label="Close">
-            <span aria-hidden="true">&times;</span>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
         <form action="{{ url_for('admin_email_search.delete_alias') }}"
-              method="POST"
+              method="post"
               id="deleteAliasForm{{ alias.id }}">
           {{ csrf_form.csrf_token }}
           <div class="modal-body">
@@ -1064,7 +1061,9 @@
               <td class="text-muted text-nowrap py-1">Flags:</td>
               <td class="py-1">
                 <code>{{ alias.flags or 0 }}</code>
-                {% if alias_flag_names %}<small class="text-muted d-block">{{ alias_flag_names|join(", ") }}</small>{% endif %}
+                {% if alias_flag_names %}
+
+                  <small class="text-muted d-block">{{ alias_flag_names|join(", ") }}</small>{% endif %}
               </td>
             </tr>
             <tr>
@@ -1101,7 +1100,7 @@
       <div class="row">
         <div class="col-md-6 mb-3">
           <form action="{{ url_for('admin_email_search.update_subdomain_quota') }}"
-                method="POST">
+                method="post">
             {{ csrf_form.csrf_token }}
             <input type="hidden" name="user_id" value="{{ user.id }}">
             <label class="font-weight-bold">Subdomain Quota</label>
@@ -1125,7 +1124,7 @@
         </div>
         <div class="col-md-6 mb-3">
           <form action="{{ url_for('admin_email_search.update_directory_quota') }}"
-                method="POST">
+                method="post">
             {{ csrf_form.csrf_token }}
             <input type="hidden" name="user_id" value="{{ user.id }}">
             <label class="font-weight-bold">Directory Quota</label>
@@ -1185,8 +1184,7 @@
           <tbody>
             {% for mailbox in mboxes %}
 
-              <tr class="{% if highlight_mailbox_email and mailbox.email == highlight_mailbox_email %}
-                 table-warning{% endif %}">
+              <tr class="{% if highlight_mailbox_email and mailbox.email == highlight_mailbox_email %} table-warning{% endif %}">
                 <td>
                   <code>{{ mailbox.id }}</code>
                 </td>
@@ -1216,7 +1214,9 @@
                 <td>
                   <code>{{ mailbox.flags or 0 }}</code>
                   {% set mbox_flag_names = helper.mailbox_flags(mailbox) %}
-                  {% if mbox_flag_names %}<small class="text-muted d-block">{{ mbox_flag_names|join(", ") }}</small>{% endif %}
+                  {% if mbox_flag_names %}
+
+                    <small class="text-muted d-block">{{ mbox_flag_names|join(", ") }}</small>{% endif %}
                 </td>
                 <td>
                   <span class="badge badge-secondary">{{ mailbox.nb_alias() }}</span>
@@ -1284,11 +1284,11 @@
                                 class="close text-white"
                                 data-dismiss="modal"
                                 aria-label="Close">
-                          <span aria-hidden="true">&times;</span>
+                          <span aria-hidden="true">×</span>
                         </button>
                       </div>
                       <form action="{{ url_for('admin_email_search.set_default_mailbox') }}"
-                            method="POST">
+                            method="post">
                         {{ csrf_form.csrf_token }}
                         <div class="modal-body">
                           <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
@@ -1329,11 +1329,11 @@
                                 class="close text-white"
                                 data-dismiss="modal"
                                 aria-label="Close">
-                          <span aria-hidden="true">&times;</span>
+                          <span aria-hidden="true">×</span>
                         </button>
                       </div>
                       <form action="{{ url_for('admin_email_search.admin_reenable_mailbox') }}"
-                            method="POST">
+                            method="post">
                         {{ csrf_form.csrf_token }}
                         <div class="modal-body">
                           <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
@@ -1344,7 +1344,8 @@
                             This mailbox was previously disabled by an admin. Re-enabling will allow it to receive emails again.
                           </p>
                           <div class="form-group mb-0">
-                            <label for="reenableMailboxNote{{ mailbox.id }}" class="font-weight-bold">Note (required)</label>
+                            <label for="reenableMailboxNote{{ mailbox.id }}"
+                                   class="font-weight-bold">Note (required)</label>
                             <textarea class="form-control"
                                       id="reenableMailboxNote{{ mailbox.id }}"
                                       name="note"
@@ -1381,11 +1382,11 @@
                                 class="close text-white"
                                 data-dismiss="modal"
                                 aria-label="Close">
-                          <span aria-hidden="true">&times;</span>
+                          <span aria-hidden="true">×</span>
                         </button>
                       </div>
                       <form action="{{ url_for('admin_email_search.send_mailbox_disable_warning') }}"
-                            method="POST">
+                            method="post">
                         {{ csrf_form.csrf_token }}
                         <div class="modal-body">
                           <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
@@ -1395,7 +1396,8 @@
                           </div>
                           <p class="text-muted small">The user will be notified that their mailbox may be disabled if they don't take action.</p>
                           <div class="form-group mb-0">
-                            <label for="warnMailboxNote{{ mailbox.id }}" class="font-weight-bold">Reason (required)</label>
+                            <label for="warnMailboxNote{{ mailbox.id }}"
+                                   class="font-weight-bold">Reason (required)</label>
                             <textarea class="form-control"
                                       id="warnMailboxNote{{ mailbox.id }}"
                                       name="note"
@@ -1431,11 +1433,11 @@
                                 class="close text-white"
                                 data-dismiss="modal"
                                 aria-label="Close">
-                          <span aria-hidden="true">&times;</span>
+                          <span aria-hidden="true">×</span>
                         </button>
                       </div>
                       <form action="{{ url_for('admin_email_search.admin_disable_mailbox') }}"
-                            method="POST">
+                            method="post">
                         {{ csrf_form.csrf_token }}
                         <div class="modal-body">
                           <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
@@ -1447,7 +1449,8 @@
                             The user will be notified and the mailbox will no longer receive emails until re-enabled by an admin.
                           </p>
                           <div class="form-group mb-0">
-                            <label for="disableMailboxNote{{ mailbox.id }}" class="font-weight-bold">Note (required)</label>
+                            <label for="disableMailboxNote{{ mailbox.id }}"
+                                   class="font-weight-bold">Note (required)</label>
                             <textarea class="form-control"
                                       id="disableMailboxNote{{ mailbox.id }}"
                                       name="note"
@@ -1468,61 +1471,63 @@
                 </div>
               {% endif %}
               {# Delete Mailbox Modal #}
-                <div class="modal fade"
-                     id="deleteMailboxModal{{ mailbox.id }}"
-                     tabindex="-1"
-                     role="dialog"
-                     aria-labelledby="deleteMailboxModalLabel{{ mailbox.id }}"
-                     aria-hidden="true">
-                  <div class="modal-dialog" role="document">
-                    <div class="modal-content">
-                      <div class="modal-header modal-danger">
-                        <h5 class="modal-title" id="deleteMailboxModalLabel{{ mailbox.id }}">
-                          <i class="fa fa-trash mr-2"></i>Delete Mailbox
-                        </h5>
-                        <button type="button"
-                                class="close text-white"
-                                data-dismiss="modal"
-                                aria-label="Close">
-                          <span aria-hidden="true">&times;</span>
+              <div class="modal fade"
+                   id="deleteMailboxModal{{ mailbox.id }}"
+                   tabindex="-1"
+                   role="dialog"
+                   aria-labelledby="deleteMailboxModalLabel{{ mailbox.id }}"
+                   aria-hidden="true">
+                <div class="modal-dialog" role="document">
+                  <div class="modal-content">
+                    <div class="modal-header modal-danger">
+                      <h5 class="modal-title" id="deleteMailboxModalLabel{{ mailbox.id }}">
+                        <i class="fa fa-trash mr-2"></i>Delete Mailbox
+                      </h5>
+                      <button type="button"
+                              class="close text-white"
+                              data-dismiss="modal"
+                              aria-label="Close">
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </div>
+                    <form action="{{ url_for('admin_email_search.delete_mailbox') }}"
+                          method="post">
+                      {{ csrf_form.csrf_token }}
+                      <div class="modal-body">
+                        <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
+                        <div class="alert alert-danger">
+                          <i class="fa fa-exclamation-circle mr-1"></i>
+                          This will delete the mailbox <strong>{{ mailbox.email }}</strong>.
+                        </div>
+                        <p class="text-muted small">
+                          Its aliases move to the user's default mailbox.
+                          {% if mailbox.user.default_mailbox_id == mailbox.id %}
+
+                            This is the default mailbox: the oldest other usable mailbox becomes the new default and receives the aliases.
+                          {% endif %}
+                        </p>
+                        <div class="form-group mb-0">
+                          <label for="deleteMailboxConfirm{{ mailbox.id }}"
+                                 class="font-weight-bold">Type the mailbox email to confirm</label>
+                          <input type="text"
+                                 class="form-control"
+                                 id="deleteMailboxConfirm{{ mailbox.id }}"
+                                 name="confirm_email"
+                                 required
+                                 autocomplete="off"
+                                 placeholder="{{ mailbox.email }}">
+                        </div>
+                      </div>
+                      <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger-modern">
+                          <i class="fa fa-trash mr-1"></i>Delete Mailbox
                         </button>
                       </div>
-                      <form action="{{ url_for('admin_email_search.delete_mailbox') }}"
-                            method="POST">
-                        {{ csrf_form.csrf_token }}
-                        <div class="modal-body">
-                          <input type="hidden" name="mailbox_id" value="{{ mailbox.id }}">
-                          <div class="alert alert-danger">
-                            <i class="fa fa-exclamation-circle mr-1"></i>
-                            This will delete the mailbox <strong>{{ mailbox.email }}</strong>.
-                          </div>
-                          <p class="text-muted small">
-                            Its aliases move to the user's default mailbox.
-                            {% if mailbox.user.default_mailbox_id == mailbox.id %}
-                              This is the default mailbox: the oldest other usable mailbox becomes the new default and receives the aliases.
-                            {% endif %}
-                          </p>
-                          <div class="form-group mb-0">
-                            <label for="deleteMailboxConfirm{{ mailbox.id }}" class="font-weight-bold">Type the mailbox email to confirm</label>
-                            <input type="text"
-                                   class="form-control"
-                                   id="deleteMailboxConfirm{{ mailbox.id }}"
-                                   name="confirm_email"
-                                   required
-                                   autocomplete="off"
-                                   placeholder="{{ mailbox.email }}">
-                          </div>
-                        </div>
-                        <div class="modal-footer">
-                          <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
-                          <button type="submit" class="btn btn-danger-modern">
-                            <i class="fa fa-trash mr-1"></i>Delete Mailbox
-                          </button>
-                        </div>
-                      </form>
-                    </div>
+                    </form>
                   </div>
                 </div>
+              </div>
             {% endfor %}
           </tbody>
         </table>
@@ -1664,7 +1669,9 @@
                 <td>
                   <code>{{ alias.flags or 0 }}</code>
                   {% set alias_flag_names = helper.alias_flags(alias) %}
-                  {% if alias_flag_names %}<small class="text-muted d-block">{{ alias_flag_names|join(", ") }}</small>{% endif %}
+                  {% if alias_flag_names %}
+
+                    <small class="text-muted d-block">{{ alias_flag_names|join(", ") }}</small>{% endif %}
                 </td>
                 <td>{{ alias.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
                 <td>{{ alias.updated_at.strftime("%Y-%m-%d %H:%M") if alias.updated_at else "Never" }}</td>
@@ -2365,6 +2372,7 @@
   </div>
 {% endmacro %}
 {% block body %}
+
   <style>
     /* ========================================
        Modern Admin Panel Color System
@@ -3031,19 +3039,31 @@
               <div class="input-group-prepend">
                 <div class="btn-group btn-group-toggle" data-toggle="buttons">
                   <label class="btn btn-outline-primary {{ 'active' if search_type == 'email' else '' }}">
-                    <input type="radio" name="search_type" value="email" {{ 'checked' if search_type == 'email' else '' }}>
+                    <input type="radio"
+                           name="search_type"
+                           value="email"
+                           {{ 'checked' if search_type == 'email' else '' }}>
                     <i class="fa fa-user mr-1"></i>User
                   </label>
                   <label class="btn btn-outline-primary {{ 'active' if search_type == 'alias' else '' }}">
-                    <input type="radio" name="search_type" value="alias" {{ 'checked' if search_type == 'alias' else '' }}>
+                    <input type="radio"
+                           name="search_type"
+                           value="alias"
+                           {{ 'checked' if search_type == 'alias' else '' }}>
                     <i class="fa fa-at mr-1"></i>Alias
                   </label>
                   <label class="btn btn-outline-primary {{ 'active' if search_type == 'partner' else '' }}">
-                    <input type="radio" name="search_type" value="partner" {{ 'checked' if search_type == 'partner' else '' }}>
+                    <input type="radio"
+                           name="search_type"
+                           value="partner"
+                           {{ 'checked' if search_type == 'partner' else '' }}>
                     <i class="fa fa-handshake mr-1"></i>Partner
                   </label>
                   <label class="btn btn-outline-primary {{ 'active' if search_type == 'regex' else '' }}">
-                    <input type="radio" name="search_type" value="regex" {{ 'checked' if search_type == 'regex' else '' }}>
+                    <input type="radio"
+                           name="search_type"
+                           value="regex"
+                           {{ 'checked' if search_type == 'regex' else '' }}>
                     <i class="fa fa-code mr-1"></i>Regex
                   </label>
                 </div>
@@ -3062,12 +3082,12 @@
               </div>
             </div>
             <small class="form-text text-muted" id="search-help">
-              {% if search_type == 'alias' %}
+              {% if search_type == "alias" %}
 
                 <i class="fa fa-info-circle mr-1"></i>Enter the full alias email address or alias ID. Only exact matches are returned.
-              {% elif search_type == 'partner' %}
+              {% elif search_type == "partner" %}
                 <i class="fa fa-info-circle mr-1"></i>Search by partner email (contains @) or external user ID.
-              {% elif search_type == 'regex' %}
+              {% elif search_type == "regex" %}
                 <i class="fa fa-info-circle mr-1"></i>Search using POSIX regex pattern in user email, mailbox email, and partner email. Limited to 10 results per table.
               {% else %}
                 <i class="fa fa-info-circle mr-1"></i>Search by user email, mailbox email, partner email, or user ID. Only exact matches are returned.
@@ -3086,7 +3106,7 @@
       </div>
     {% endif %}
     <!-- Alias Search Results -->
-    {% if search_type == 'alias' %}
+    {% if search_type == "alias" %}
       {% if data.aliases %}
 
         <div class="card mb-4 shadow-sm">
@@ -3200,6 +3220,7 @@
                 </thead>
                 <tbody>
                   {% for related_user, reasons in data.related_users %}
+
                     <tr>
                       <td>
                         <code>{{ related_user.id }}</code>
@@ -3209,7 +3230,9 @@
                       </td>
                       <td>
                         {{ badge_status(not related_user.disabled, 'Enabled', 'Disabled', 'success', 'danger') }}
-                        {% if related_user.delete_on %}<span class="badge badge-danger">Deletion scheduled {{ related_user.delete_on.strftime("%Y-%m-%d") }}</span>{% endif %}
+                        {% if related_user.delete_on %}
+
+                          <span class="badge badge-danger">Deletion scheduled {{ related_user.delete_on.strftime("%Y-%m-%d") }}</span>{% endif %}
                       </td>
                       <td>
                         <ul class="mb-0 pl-3">

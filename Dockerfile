@@ -2,13 +2,13 @@
 FROM node:22-alpine AS npm
 WORKDIR /code
 COPY ./static/package*.json /code/static/
-RUN cd /code/static && npm ci
+RUN cd /code/static && npm ci --omit=dev
 
 FROM ubuntu:22.04
 
-ARG UV_VERSION="0.10.12"
-ARG UV_HASH_AMD64="ec72570c9d1f33021aa80b176d7baba390de2cfeb1abcbefca346d563bf17484"
-ARG UV_HASH_ARM64="0ed7d20f49f6b9b60d45fdfcac28f3ac01a671a6ef08672401ed2833423fea2a"
+ARG UV_VERSION="0.14.0"
+ARG UV_HASH_AMD64="5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+ARG UV_HASH_ARM64="8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
 
 # Keeps Python from generating .pyc files in the container
 ENV PYTHONDONTWRITEBYTECODE=1

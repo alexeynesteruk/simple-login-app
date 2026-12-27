@@ -62,6 +62,7 @@ from app.alias_utils import (
 )
 from app.blocked_domain_utils import is_domain_blocked
 from app.db import Session
+from app.mailbox_email_match import get_equivalent_domains
 from app.email import status, headers
 from app.email.checks import check_recipient_limit
 from app.email.rate_limit import rate_limited
@@ -618,10 +619,13 @@ def handle_forward(envelope, msg: Message, rcpt_to: str) -> List[Tuple[bool, str
 
     # check if email is sent from alias's owning mailbox(es)
     mail_from = envelope.mail_from
+    sender_variants = set(get_equivalent_domains(mail_from)) if mail_from else set()
     for addr in alias.authorized_addresses():
-        # email sent from a mailbox to its alias
-        if addr == mail_from:
-            LOG.i("cycle email sent from %s to %s", addr, alias)
+        # email sent from a mailbox to its alias, or from an equivalent address
+        if addr == mail_from or not sender_variants.isdisjoint(
+            get_equivalent_domains(addr)
+        ):
+            LOG.i("cycle email sent from %s (matched %s) to %s", mail_from, addr, alias)
             handle_email_sent_to_ourself(alias, addr, msg, user)
             return [(True, status.E209)]
 
@@ -1033,7 +1037,7 @@ def forward_email_to_mailbox(
     # returns, or the attribute reload would reopen a transaction.
     Session.commit()
     try:
-        sl_sendmail(
+        accepted = sl_sendmail(
             envelope_from,
             mailbox_email,
             msg,
@@ -1061,6 +1065,10 @@ def forward_email_to_mailbox(
         EmailLog.delete(email_log_id, commit=True)
         raise
     else:
+        if not accepted:
+            # No SMTP handoff and no saved retry. Keep the message at Postfix.
+            EmailLog.delete(email_log_id, commit=True)
+            return False, status.E407
         Session.commit()
         return True, status.E200
 
@@ -1417,11 +1425,12 @@ def handle_reply(
         VerpType.bounce_reply, email_log_id, alias_domain
     )
     contact_website_email = contact.website_email
+    other_mailboxes = [mb for mb in alias.mailboxes if mb.id != mailbox.id]
     # Release the DB connection before talking to Postfix so it is not held
     # "idle in transaction" during the SMTP round trip
     Session.commit()
     try:
-        sl_sendmail(
+        accepted = sl_sendmail(
             envelope_from,
             contact_website_email,
             msg,
@@ -1429,17 +1438,6 @@ def handle_reply(
             envelope.rcpt_options,
             is_forward=False,
         )
-
-        # if alias belongs to several mailboxes, notify other mailboxes about this email
-        # Skip mailboxes that have already been notified in this transaction
-        # to prevent duplicate notifications when sending to multiple reverse aliases
-        other_mailboxes = [mb for mb in alias.mailboxes if mb.email != mailbox.email]
-        for mb in other_mailboxes:
-            if mb.id in notified_mailboxes:
-                LOG.d(f"Skipping notification to {mb.email}, already notified")
-                continue
-            notify_mailbox(alias, mailbox, mb, msg, orig_to, orig_cc, alias_domain)
-            notified_mailboxes.add(mb.id)
 
     except Exception:
         LOG.w("Cannot send email from %s to %s", alias, contact)
@@ -1464,14 +1462,33 @@ def handle_reply(
                 ),
             )
 
-    # return 250 even if error as user is already informed of the incident and can retry sending the email
+        # The sender has been informed and can retry manually.
+        return True, status.E200
+
+    if not accepted:
+        EmailLog.delete(email_log_id, commit=True)
+        return False, status.E407
+
+    # Failure of a courtesy copy cannot undo the reply that was just accepted.
+    for mb in other_mailboxes:
+        try:
+            if mb.id in notified_mailboxes or not mb.can_send_or_receive():
+                continue
+            if notify_mailbox(alias, mailbox, mb, msg, orig_to, orig_cc, alias_domain):
+                notified_mailboxes.add(mb.id)
+            else:
+                LOG.w("Could not queue mailbox notification for reply %s", email_log_id)
+        except Exception:
+            Session.rollback()
+            LOG.e("Cannot notify mailbox for reply %s", email_log_id, exc_info=True)
+
     return True, status.E200
 
 
 @sentry_sdk.trace
 def notify_mailbox(
     alias, mailbox, other_mb: Mailbox, msg, orig_to, orig_cc, alias_domain
-):
+) -> bool:
     """Notify another mailbox about an email sent by a mailbox to a reverse alias"""
     LOG.d(
         f"notify {other_mb.email} about email sent "
@@ -1494,7 +1511,7 @@ Email sent on behalf of alias {alias.email} using mailbox {mailbox.email}""",
 
     # this notif is considered transactional email
     other_mb_email = other_mb.email
-    sl_sendmail(
+    return sl_sendmail(
         commit_transactional_verp_email(other_mb_email, alias_domain),
         other_mb_email,
         notif,
@@ -2103,21 +2120,7 @@ def handle_bounce(envelope, email_log: EmailLog, msg: Message) -> str:
             add_or_replace_header(msg, "To", alias.email)
             envelope.rcpt_tos = [alias.email]
 
-            # same as handle()
-            # result of all deliveries
-            # each element is a couple of whether the delivery is successful and the smtp status
-            res: [(bool, str)] = []
-
-            for is_delivered, smtp_status in handle_forward(envelope, msg, alias.email):
-                res.append((is_delivered, smtp_status))
-
-            for is_success, smtp_status in res:
-                # Consider all deliveries successful if 1 delivery is successful
-                if is_success:
-                    return smtp_status
-
-            # Failed delivery for all, return the first failure
-            return res[0][1]
+            return _delivery_status(handle_forward(envelope, msg, alias.email))
 
         handle_bounce_reply_phase(envelope, msg, email_log)
         return status.E212
@@ -2383,7 +2386,8 @@ def handle(envelope: Envelope, msg: Message) -> str:
         if rcpt_to in config.NOREPLIES:
             LOG.i("email sent to {} address from {}".format(rcpt_to, mail_from))
             send_no_reply_response(rcpt_to, mail_from, msg)
-            return status.E200
+            res.append((True, status.E200))
+            continue
 
         # create a copy of msg for each recipient except the last one
         # as copy() is a slow function
@@ -2428,13 +2432,19 @@ def handle(envelope: Envelope, msg: Message) -> str:
     if nb_success > 0 and nb_non_success > 0:
         LOG.e(f"some deliveries fail and some success, {mail_from}, {rcpt_tos}, {res}")
 
-    for is_success, smtp_status in res:
-        # Consider all deliveries successful if 1 delivery is successful
-        if is_success:
-            return smtp_status
+    return _delivery_status(res)
 
-    # Failed delivery for all, return the first failure
-    return res[0][1]
+
+def _delivery_status(results: List[Tuple[bool, str]]) -> str:
+    # An unqueued SMTP failure would otherwise lose that recipient's copy.
+    # Postfix can only retry the entire envelope, so per-recipient retry
+    # storage is preferred for installations with multiple destinations.
+    if (False, status.E407) in results:
+        return status.E407
+    for delivered, smtp_status in results:
+        if delivered:
+            return smtp_status
+    return results[0][1]
 
 
 def handle_out_of_office_reply_phase(email_log, envelope, msg, rcpt_tos):
@@ -2578,7 +2588,11 @@ class MailHandler:
 
         send_version_event("email_handler")
         with create_light_app().app_context():
-            with sentry_sdk.start_transaction(op="email-handler", name="Process email"):
+            with sentry_sdk.start_span(
+                name="Process email",
+                attributes={"sentry.op": "email-handler"},
+                parent_span=None,
+            ):
                 return_status = handle(envelope, msg)
                 elapsed = time.time() - start
                 # Only bounce messages if the return-path passes the spf check. Otherwise black-hole it.

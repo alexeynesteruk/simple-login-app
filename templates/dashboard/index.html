@@ -209,14 +209,17 @@
             <option value="pinned" {% if filter == "pinned" %}selected{% endif %}>Pinned Aliases</option>
             <option value="enabled" {% if filter == "enabled" %}selected{% endif %}>Only Enabled Aliases</option>
             <option value="disabled" {% if filter == "disabled" %}selected{% endif %}>Only Disabled Aliases</option>
-            <option value="hibp" {% if filter == "hibp" %}selected{% endif %}>Only Aliases Found In Data Breaches</option>
+            <option value="hibp"
+                    {% if filter == "hibp" %}selected{% endif %}>Only Aliases Found In Data Breaches</option>
             {% for mailbox in current_user.mailboxes() %}
 
-              <option value="mailbox:{{ mailbox.id }}" {% if filter == "mailbox:" ~ mailbox.id %}selected{% endif %}>{{ mailbox.email }}'s aliases</option>
+              <option value="mailbox:{{ mailbox.id }}"
+                      {% if filter == "mailbox:" ~ mailbox.id %}selected{% endif %}>{{ mailbox.email }}'s aliases</option>
             {% endfor %}
             {% for directory in current_user.directories %}
 
-              <option value="directory:{{ directory.id }}" {% if filter == "directory:" ~ directory.id %}selected{% endif %}>
+              <option value="directory:{{ directory.id }}"
+                      {% if filter == "directory:" ~ directory.id %}selected{% endif %}>
                 Directory <b>{{ directory.name }}</b> aliases
               </option>
             {% endfor %}
@@ -245,285 +248,295 @@
 
       {% set alias = alias_info.alias %}
       <div class="col-12 col-lg-6" id="alias-container-{{ alias.id }}">
-        <div class="card p-4 shadow-sm {% if alias.id == highlight_alias_id %}highlight-row{% endif %} ">
+        <div class="card p-4 shadow-sm {% if alias.id == highlight_alias_id %}highlight-row{% endif %}">
           <div class="row">
             <div class="col-8">
-              <span class="{% if alias.id == highlight_alias_id %}
-                 highlighted{% endif %} clipboard cursor mb-0" {% if loop.index ==1 %}
-                 data-intro="This is your first <em>alias</em>.
+              <span class="{% if alias.id == highlight_alias_id %} highlighted{% endif %} clipboard cursor mb-0"
+                    {% if loop.index ==1 %} data-intro="This is your first <em>alias</em>.
                 <br />
                 <br />
                 Emails sent to an alias are <em>forwarded</em> to your <em>real</em> email address.
                 <br />
                 <br />
-                " data-step="2"
-              {% endif %}
-              {% if alias.enabled %}data-toggle="tooltip" title="Click to copy" data-clipboard-text="{{ alias.email }}"{% endif %}
-              >
-              <span class="font-weight-bold">{{ alias.email }}</span>
-            </span>
-            {% if alias.automatic_creation %}
+                " data-step="2" {% endif %}
+                    {% if alias.enabled %}data-toggle="tooltip" title="Click to copy" data-clipboard-text="{{ alias.email }}"{% endif %}>
+                <span class="font-weight-bold">{{ alias.email }}</span>
+              </span>
+              {% if alias.automatic_creation %}
 
-              <span class="fa fa-inbox"
-                    data-toggle="tooltip"
-                    title="This alias was automatically generated because of an incoming email"></span>
-            {% endif %}
-            {% if alias.pinned %}
-
-              <span class="fa fa-thumb-tack"
-                    data-toggle="tooltip"
-                    title="This alias is pinned"></span>
-            {% endif %}
-            {% if alias.hibp_breaches | length > 0 %}
-
-              <a href="https://haveibeenpwned.com/account/{{ alias.email }}">
-                <span class="fa fa-warning text-danger"
+                <span class="fa fa-inbox"
                       data-toggle="tooltip"
-                      title="This alias was found in {{ alias.hibp_breaches | length }} data breaches. Check haveibeenpwned.com for more information."></span>
-              </a>
-            {% endif %}
-            {% if alias.custom_domain and not alias.custom_domain.verified %}
-
-              <span class="fa fa-warning text-warning"
-                    data-toggle="tooltip"
-                    title="Alias can't receive emails as its domain doesn't have MX records set up."></span>
-            {% endif %}
-          </div>
-          <div class="col text-right">
-            <label class="custom-switch cursor" data-toggle="tooltip" {% if alias.enabled %}
-               title="Disable alias - stop receiving emails sent to this alias" {% else %} title="Enable alias - start receiving emails sent to this alias" {% endif %}  {% if loop.index ==1 %}
-               data-intro="By <em>disabling</em> an alias, emails sent to this alias will <em>not</em> be forwarded to your inbox.
-              <br />
-              <br />
-              " data-step="3"
-            {% endif %}
-            style="padding-left: 0px">
-            <input type="checkbox" class="enable-disable-alias custom-switch-input" data-alias="{{ alias.id }}" data-alias-email="{{ alias.email }}" {{ "checked" if alias.enabled else "" }}>
-            <span class="custom-switch-indicator"></span>
-          </label>
-        </div>
-      </div>
-      <!-- Email Activity -->
-      <div class="row mb-2">
-        <div class="col">
-          <div style="font-size: 12px">
-            {% if alias_info.latest_email_log != None %}
-
-              {% set email_log = alias_info.latest_email_log %}
-              {% set contact = alias_info.latest_contact %}
-              {% if email_log.is_reply %}
-
-                {{ contact.website_email }}
-                <i class="fa fa-reply mr-2"
-                   data-toggle="tooltip"
-                   title="Email reply/sent from alias"></i>
-                {{ email_log.created_at | dt }}
-              {% elif email_log.bounced %}
-                <span class="text-danger">
-                  {{ contact.website_email }}
-                  <i class="fa fa-warning mr-2"
-                     data-toggle="tooltip"
-                     title="Email bounced and cannot be forwarded to your mailbox"></i>
-                  {{ email_log.created_at | dt }}
-                </span>
-              {% elif email_log.blocked %}
-                {{ contact.website_email }}
-                <i class="fa fa-ban mr-2 text-danger"
-                   data-toggle="tooltip"
-                   title="Email blocked"></i>
-                {{ email_log.created_at | dt }}
-              {% else %}
-                {{ contact.website_email }}
-                <i class="fa fa-paper-plane  mr-2"
-                   data-toggle="tooltip"
-                   title="Email sent to alias"></i>
-                {{ email_log.created_at | dt }}
-                {% include 'partials/toggle_contact.html' %}
-
+                      title="This alias was automatically generated because of an incoming email"></span>
               {% endif %}
-            {% else %}
-              No emails received/sent in the last 14 days. Created {{ alias.created_at | dt }}.
-            {% endif %}
+              {% if alias.pinned %}
+
+                <span class="fa fa-thumb-tack"
+                      data-toggle="tooltip"
+                      title="This alias is pinned"></span>
+              {% endif %}
+              {% if alias.hibp_breaches | length > 0 %}
+
+                <a href="https://haveibeenpwned.com/account/{{ alias.email }}">
+                  <span class="fa fa-warning text-danger"
+                        data-toggle="tooltip"
+                        title="This alias was found in {{ alias.hibp_breaches | length }} data breaches. Check haveibeenpwned.com for more information."></span>
+                </a>
+              {% endif %}
+              {% if alias.custom_domain and not alias.custom_domain.verified %}
+
+                <span class="fa fa-warning text-warning"
+                      data-toggle="tooltip"
+                      title="Alias can't receive emails as its domain doesn't have MX records set up."></span>
+              {% endif %}
+            </div>
+            <div class="col text-right">
+              <label class="custom-switch cursor"
+                     data-toggle="tooltip"
+                     {% if alias.enabled %} title="Disable alias - stop receiving emails sent to this alias" {% else %} title="Enable alias - start receiving emails sent to this alias" {% endif %}
+                     {% if loop.index ==1 %} data-intro="By <em>disabling</em> an alias, emails sent to this alias will <em>not</em> be forwarded to your inbox.
+              <br />
+              <br />
+              " data-step="3" {% endif %}
+                     style="padding-left: 0px">
+                <input type="checkbox"
+                       class="enable-disable-alias custom-switch-input"
+                       data-alias="{{ alias.id }}"
+                       data-alias-email="{{ alias.email }}"
+                       {{ "checked" if alias.enabled else "" }}>
+                <span class="custom-switch-indicator"></span>
+              </label>
+            </div>
           </div>
-        </div>
-      </div>
-      <!-- END Email Activity -->
-      <div class="small-text mt-1">
-        Alias description <span id="note-focus-message-{{ alias.id }}" class="d-none font-italic">(automatically saved when you click outside the field)</span>
-      </div>
-      <div class="d-flex mb-2">
-        <div class="flex-grow-1 mr-2">
-          <textarea id="note-{{ alias.id }}"
-                    name="note"
-                    class="form-control"
-                    style="font-size: 12px"
-                    rows="2"
-                    placeholder="e.g. where the alias is used or why is it created"
-                    data-alias-email="{{ alias.email }}"
-                    onchange="handleNoteChange({{ alias.id }})"
-                    onfocus="handleNoteFocus({{ alias.id }})"
-                    onblur="handleNoteBlur({{ alias.id }})">{{ alias.note or "" }}</textarea>
-        </div>
-      </div>
-      <!-- Send Email && More button -->
-      <div class="row">
-        <div class="col">
-          <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}" id="send-email-{{ alias.id }}" {% if loop.index ==1 %}
-             data-intro="Not only can an alias receive emails, it can <em>send</em> emails too!
+          <!-- Email Activity -->
+          <div class="row mb-2">
+            <div class="col">
+              <div style="font-size: 12px">
+                {% if alias_info.latest_email_log != None %}
+
+                  {% set email_log = alias_info.latest_email_log %}
+                  {% set contact = alias_info.latest_contact %}
+                  {% if email_log.is_reply %}
+
+                    {{ contact.website_email }}
+                    <i class="fa fa-reply mr-2"
+                       data-toggle="tooltip"
+                       title="Email reply/sent from alias"></i>
+                    {{ email_log.created_at | dt }}
+                  {% elif email_log.bounced %}
+                    <span class="text-danger">
+                      {{ contact.website_email }}
+                      <i class="fa fa-warning mr-2"
+                         data-toggle="tooltip"
+                         title="Email bounced and cannot be forwarded to your mailbox"></i>
+                      {{ email_log.created_at | dt }}
+                    </span>
+                  {% elif email_log.blocked %}
+                    {{ contact.website_email }}
+                    <i class="fa fa-ban mr-2 text-danger"
+                       data-toggle="tooltip"
+                       title="Email blocked"></i>
+                    {{ email_log.created_at | dt }}
+                  {% else %}
+                    {{ contact.website_email }}
+                    <i class="fa fa-paper-plane mr-2"
+                       data-toggle="tooltip"
+                       title="Email sent to alias"></i>
+                    {{ email_log.created_at | dt }}
+                    {% include "partials/toggle_contact.html" %}
+                  {% endif %}
+                {% else %}
+                  No emails received/sent in the last 14 days. Created {{ alias.created_at | dt }}.
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          <!-- END Email Activity -->
+          <div class="small-text mt-1">
+            Alias description <span id="note-focus-message-{{ alias.id }}"
+                                    class="d-none font-italic">(automatically saved when you click outside the field)</span>
+          </div>
+          <div class="d-flex mb-2">
+            <div class="flex-grow-1 mr-2">
+              <textarea id="note-{{ alias.id }}"
+                        name="note"
+                        class="form-control"
+                        style="font-size: 12px"
+                        rows="2"
+                        placeholder="e.g. where the alias is used or why is it created"
+                        data-alias-email="{{ alias.email }}"
+                        onchange="handleNoteChange({{ alias.id }})"
+                        onfocus="handleNoteFocus({{ alias.id }})"
+                        onblur="handleNoteBlur({{ alias.id }})">{{ alias.note or "" }}</textarea>
+            </div>
+          </div>
+          <!-- Send Email && More button -->
+          <div class="row">
+            <div class="col">
+              <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}"
+                 id="send-email-{{ alias.id }}"
+                 {% if loop.index ==1 %} data-intro="Not only can an alias receive emails, it can <em>send</em> emails too!
             <br />
             <br />
             You can add a new <em>contact</em> for your alias here.
             <br />
             <br />
-            If you need to reply to an email, just hit 'Reply': the response will come from your alias and your real email address stays <em>hidden</em>." data-step="4"
-          {% endif %}
-          class="btn btn-sm btn-outline-primary
-          {% if not alias.enabled %}
+            If you need to reply to an email, just hit 'Reply': the response will come from your alias and your real email address stays <em>hidden</em>." data-step="4" {% endif %}
+                 class="btn btn-sm btn-outline-primary {% if not alias.enabled %} disabled {% endif %}"
+                 data-toggle="tooltip"
+                 title="Add new contact, manage your existing contacts">
+                Contacts&nbsp; &nbsp;<i class="fe fe-send"></i>
+              </a>
+            </div>
+            {% if not current_user.expand_alias_info %}
 
-            disabled
-          {% endif %}
-          " data-toggle="tooltip" title="Add new contact, manage your existing contacts">
-          Contacts&nbsp; &nbsp;<i class="fe fe-send"></i>
-        </a>
-      </div>
-      {% if not current_user.expand_alias_info %}
+              <div class="col text-right">
+                <a class="btn btn-sm collapsed"
+                   data-toggle="collapse"
+                   href="#alias-{{ alias.id }}"
+                   role="button"
+                   aria-expanded="false">
+                  <span class="if-collapsed">
+                    More <i class="fe fe-chevron-down"></i>
+                  </span>
+                  <span class="if-not-collapsed">Less
+                    <i class="fe fe-chevron-up"></i>
+                  </span>
+                </a>
+              </div>
+            {% endif %}
+          </div>
+          <!-- END Send Email && More button -->
+          <!-- Collapse section -->
+          <div class="{% if not current_user.expand_alias_info %} collapse{% endif %} mt-2"
+               id="alias-{{ alias.id }}">
+            {% if alias_info.latest_email_log != None %}
 
-        <div class="col text-right">
-          <a class="btn btn-sm collapsed"
-             data-toggle="collapse"
-             href="#alias-{{ alias.id }}"
-             role="button"
-             aria-expanded="false">
-            <span class="if-collapsed">
-              More <i class="fe fe-chevron-down"></i>
-            </span>
-            <span class="if-not-collapsed">Less
-              <i class="fe fe-chevron-up"></i>
-            </span>
-          </a>
-        </div>
-      {% endif %}
-    </div>
-    <!-- END Send Email && More button -->
-    <!-- Collapse section -->
-    <div class="{% if not current_user.expand_alias_info %}
-       collapse{% endif %} mt-2" id="alias-{{ alias.id }}">
-      {% if alias_info.latest_email_log != None %}
+              <div style="font-size: 12px">Alias created {{ alias.created_at | dt }}</div>
+            {% endif %}
+            <span class="alias-activity">{{ alias_info.nb_forward }}</span> forwarded,
+            <span class="alias-activity">{{ alias_info.nb_blocked }}</span> blocked,
+            <span class="alias-activity">{{ alias_info.nb_reply }}</span> sent
+            in the last 14 days
+            <a href="{{ url_for('dashboard.alias_log', alias_id=alias.id) }}"
+               class="btn btn-sm btn-link">See All &nbsp;→</a>
+            {% include "partials/alias_mailboxes.html" %}
 
-        <div style="font-size: 12px">Alias created {{ alias.created_at | dt }}</div>
-      {% endif %}
-      <span class="alias-activity">{{ alias_info.nb_forward }}</span> forwarded,
-      <span class="alias-activity">{{ alias_info.nb_blocked }}</span> blocked,
-      <span class="alias-activity">{{ alias_info.nb_reply }}</span> sent
-      in the last 14 days
-      <a href="{{ url_for('dashboard.alias_log', alias_id=alias.id) }}"
-         class="btn btn-sm btn-link">See All &nbsp;→</a>
-      {% include 'partials/alias_mailboxes.html' %}
+            <div class="small-text mt-2"
+                 data-toogle="tooltip"
+                 title="When sending an email from this alias, the email will have 'Display Name <{{ alias.email }}>' as sender.">
+              Display name
+              <i class="fe fe-help-circle"></i>
+              <span id="display-name-focus-message-{{ alias.id }}"
+                    class="d-none font-italic">(automatically saved when you click outside the field or press Enter)</span>
+            </div>
+            <div class="d-flex">
+              <div class="flex-grow-1 mr-2">
+                <input id="alias-name-{{ alias.id }}"
+                       value="{{ alias.name or '' }}"
+                       class="form-control"
+                       placeholder="{{ alias.custom_domain.name or "Alias name" }}"
+                       data-alias-email="{{ alias.email }}"
+                       onchange="handleDisplayNameChange({{ alias.id }})"
+                       onfocus="handleDisplayNameFocus({{ alias.id }})"
+                       onblur="handleDisplayNameBlur({{ alias.id }})">
+              </div>
+            </div>
+            {% if alias.mailbox_support_pgp() %}
 
-      <div class="small-text mt-2"
-           data-toogle="tooltip"
-           title="When sending an email from this alias, the email will have 'Display Name <{{ alias.email }}>' as sender.">
-        Display name
-        <i class="fe fe-help-circle"></i>
-        <span id="display-name-focus-message-{{ alias.id }}"
-              class="d-none font-italic">(automatically saved when you click outside the field or press Enter)</span>
-      </div>
-      <div class="d-flex">
-        <div class="flex-grow-1 mr-2">
-          <input id="alias-name-{{ alias.id }}"
-                 value="{{ alias.name or '' }}"
-                 class="form-control"
-                 placeholder="{{ alias.custom_domain.name or "Alias name" }}"
-                 data-alias-email="{{ alias.email }}"
-                 onchange="handleDisplayNameChange({{ alias.id }})"
-                 onfocus="handleDisplayNameFocus({{ alias.id }})"
-                 onblur="handleDisplayNameBlur({{ alias.id }})">
+              <div class="small-text mt-2"
+                   data-toogle="tooltip"
+                   title="You can decide to turn off the PGP for an alias. This can be useful if the sender already encrypts the emails">
+                PGP
+                <i class="fe fe-help-circle"></i>
+              </div>
+              <div>
+                <label class="custom-switch cursor pl-0">
+                  <input type="checkbox"
+                         class="enable-disable-pgp custom-switch-input"
+                         data-alias="{{ alias.id }}"
+                         data-alias-email="{{ alias.email }}"
+                         {{ "checked" if alias.pgp_enabled() else "" }}>
+                  <span class="custom-switch-indicator"></span>
+                </label>
+              </div>
+            {% endif %}
+            <div class="small-text mt-2"
+                 data-toogle="tooltip"
+                 title="it's always pinned on top">
+              Pin this alias
+              <i class="fe fe-help-circle"></i>
+            </div>
+            <div>
+              <label class="custom-switch cursor pl-0">
+                <input type="checkbox"
+                       class="pin-alias custom-switch-input"
+                       data-alias="{{ alias.id }}"
+                       data-alias-email="{{ alias.email }}"
+                       {{ "checked" if alias.pinned else "" }}>
+                <span class="custom-switch-indicator"></span>
+              </label>
+            </div>
+            <div>
+              <div class="btn-group float-right" role="group" aria-label="Basic example">
+                <a href="{{ url_for('dashboard.alias_transfer_send_route', alias_id=alias.id) }}"
+                   class="btn btn-sm btn-link">
+                  Transfer
+                  <i class="ml-0 dropdown-icon fe fe-share-2 text-primary"></i>
+                </a>
+                <form method="post">
+                  {{ csrf_form.csrf_token }}
+                  <input type="hidden" name="form-name" value="delete-alias">
+                  <input type="hidden" name="alias-id" value="{{ alias.id }}">
+                  <input type="hidden" name="alias" class="alias" value="{{ alias.email }}">
+                  <span class="btn btn-link btn-sm float-right text-danger"
+                        onclick="confirmDeleteAlias.call(this)"
+                        {% if alias.custom_domain %}data-custom-domain-trash-url="{{ alias.custom_domain.get_trash_url() }}"{% endif %}
+                        data-alias="{{ alias.id }}"
+                        data-alias-email="{{ alias.email }}">
+                    Delete&nbsp; &nbsp;<i class="dropdown-icon fe fe-trash-2 text-danger"></i>
+                  </span>
+                </form>
+              </div>
+            </div>
+          </div>
+          <!-- END Collapse section -->
         </div>
       </div>
-      {% if alias.mailbox_support_pgp() %}
-
-        <div class="small-text mt-2"
-             data-toogle="tooltip"
-             title="You can decide to turn off the PGP for an alias. This can be useful if the sender already encrypts the emails">
-          PGP
-          <i class="fe fe-help-circle"></i>
-        </div>
-        <div>
-          <label class="custom-switch cursor pl-0">
-            <input type="checkbox" class="enable-disable-pgp custom-switch-input" data-alias="{{ alias.id }}" data-alias-email="{{ alias.email }}" {{ "checked" if alias.pgp_enabled() else "" }}>
-            <span class="custom-switch-indicator"></span>
-          </label>
-        </div>
-      {% endif %}
-      <div class="small-text mt-2"
-           data-toogle="tooltip"
-           title="it's always pinned on top">
-        Pin this alias
-        <i class="fe fe-help-circle"></i>
-      </div>
-      <div>
-        <label class="custom-switch cursor pl-0">
-          <input type="checkbox" class="pin-alias custom-switch-input" data-alias="{{ alias.id }}" data-alias-email="{{ alias.email }}" {{ "checked" if alias.pinned else "" }}>
-          <span class="custom-switch-indicator"></span>
-        </label>
-      </div>
-      <div>
-        <div class="btn-group float-right" role="group" aria-label="Basic example">
-          <a href="{{ url_for('dashboard.alias_transfer_send_route', alias_id=alias.id) }}"
-             class="btn btn-sm btn-link">
-            Transfer
-            <i class="ml-0 dropdown-icon fe fe-share-2 text-primary"></i>
-          </a>
-          <form method="post">
-            {{ csrf_form.csrf_token }}
-            <input type="hidden" name="form-name" value="delete-alias">
-            <input type="hidden" name="alias-id" value="{{ alias.id }}">
-            <input type="hidden" name="alias" class="alias" value="{{ alias.email }}">
-            <span class="btn btn-link btn-sm float-right text-danger" onclick="confirmDeleteAlias.call(this)" {% if alias.custom_domain %}data-custom-domain-trash-url="{{ alias.custom_domain.get_trash_url() }}"{% endif %} data-alias="{{ alias.id }}" data-alias-email="{{ alias.email }}">
-              Delete&nbsp; &nbsp;<i class="dropdown-icon fe fe-trash-2 text-danger"></i>
-            </span>
-          </form>
-        </div>
-      </div>
-    </div>
-    <!-- END Collapse section -->
+    {% endfor %}
   </div>
-</div>
-{% endfor %}
-</div>
-<!-- END Alias list -->
-<!-- Only show pagination control if there are previous/next page -->
-{% if page > 0 or not last_page %}
+  <!-- END Alias list -->
+  <!-- Only show pagination control if there are previous/next page -->
+  {% if page > 0 or not last_page %}
 
-  <div class="row">
-    <div class="col">
-      <nav aria-label="Alias navigation">
-        <ul class="pagination">
-          <li class="page-item mr-1">
-            <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}" href="{{ url_for('dashboard.index', page=page-1, query=query, sort=sort, filter=filter) }}">
-              Previous
-            </a>
-          </li>
-          <li class="page-item">
-            <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}" href="{{ url_for('dashboard.index', page=page+1, query=query, sort=sort, filter=filter) }}">
-              Next
-            </a>
-          </li>
-        </ul>
-      </nav>
+    <div class="row">
+      <div class="col">
+        <nav aria-label="Alias navigation">
+          <ul class="pagination">
+            <li class="page-item mr-1">
+              <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.index', page=page-1, query=query, sort=sort, filter=filter) }}">
+                Previous
+              </a>
+            </li>
+            <li class="page-item">
+              <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.index', page=page+1, query=query, sort=sort, filter=filter) }}">Next</a>
+            </li>
+          </ul>
+        </nav>
+      </div>
     </div>
-  </div>
-{% endif %}
+  {% endif %}
 {% endblock %}
 {% block script %}
 
-  {% include 'partials/alias_scripts.html' %}
+  {% include "partials/alias_scripts.html" %}
 
   <script>
       {% if show_intro %}
           // only show intro when screen is big enough to show "developer" tab
           if (window.innerWidth >= 1024) {
-              introJs().start();
+              startIntro();
           }
       {% endif %}
       $('.highlighted').tooltip("show");

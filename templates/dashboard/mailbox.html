@@ -22,7 +22,9 @@
 
         <div class="alert alert-danger" role="alert">This feature is only available in premium plan.</div>
       {% endif %}
-      <div class="alert alert-primary collapse {% if mailboxes|length == 1 %}show{% endif %}" id="howtouse" role="alert">
+      <div class="alert alert-primary collapse {% if mailboxes|length == 1 %}show{% endif %}"
+           id="howtouse"
+           role="alert">
         A <em>mailbox</em> is just another personal email address. When creating a new alias, you could choose
         the
         mailbox that <em>owns</em> this alias, i.e:
@@ -84,6 +86,7 @@
                   <br />
                 </h6>
                 {% if not mailbox.is_admin_disabled() %}
+
                   <a href="{{ url_for('dashboard.mailbox_detail_route', mailbox_id=mailbox.id) }}">Edit
                   ➡</a>
                 {% endif %}
@@ -149,14 +152,12 @@
             let inputOptions = new_mailboxes.map((index, option) => { return {["value"]: option.value, ["text"]: option.text}}).toArray()
 
             let that = $(this);
-            let message = `Depending on your alias deletion setting, all aliases owned by the mailbox <b>${mailbox}</b> will be either immediately deleted or moved to the trash.<br>` +
-                "You can choose to transfer them to a different mailbox:<br><br>";
+            let message = `Depending on your alias deletion setting, all aliases owned by the mailbox ${mailbox} will be either immediately deleted or moved to the trash. ` +
+                "You can choose to transfer them to a different mailbox:";
 
-            bootbox.prompt({
-                title: '<b>Delete Mailbox</b>',
+            showDialog({
+                title: 'Delete Mailbox',
                 message: message,
-                value: ["-1"],
-                inputType: 'select',
                 inputOptions: inputOptions,
                 buttons: {
                     confirm: {

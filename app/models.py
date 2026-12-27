@@ -24,7 +24,7 @@ from sqlalchemy import text, desc, CheckConstraint, Index
 from sqlalchemy.orm import declarative_base, deferred
 from sqlalchemy.orm.exc import ObjectDeletedError
 from sqlalchemy.sql import and_
-from sqlalchemy.dialects.mysql import DATETIME as MySQLDATETIME
+from sqlalchemy.dialects.mysql import DATETIME as MySQLDATETIME, MEDIUMBLOB
 from sqlalchemy_utils import ArrowType as _ArrowType
 
 from app import config, metrics, rate_limiter
@@ -447,7 +447,10 @@ class AbuserData(Base, ModelMixin):
     __tablename__ = "abuser_data"
 
     user_id = sa.Column(sa.Integer, nullable=False, index=True)
-    encrypted_bundle = sa.Column(sa.LargeBinary(), nullable=False)
+    # The archive includes all of an account's aliases and mailboxes.
+    encrypted_bundle = sa.Column(
+        sa.LargeBinary().with_variant(MEDIUMBLOB(), "mysql"), nullable=False
+    )
 
     __table_args__ = (sa.Index("ix_abuser_data_id", "id"),)
 
@@ -1434,10 +1437,8 @@ class ResetPasswordCode(Base, ModelMixin):
     __tablename__ = "reset_password_code"
 
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
-    # Plaintext token_urlsafe value: binary collation keeps SQL equality
-    # case-sensitive, matching PostgreSQL semantics.
     code = sa.Column(
-        sa.String(128, collation="utf8mb4_bin"), unique=True, nullable=False
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
     )
 
     user = orm.relationship(User)
@@ -1529,8 +1530,12 @@ class MfaBrowser(Base, ModelMixin):
 
 class Client(Base, ModelMixin):
     __tablename__ = "client"
-    oauth_client_id = sa.Column(sa.String(128), unique=True, nullable=False)
-    oauth_client_secret = sa.Column(sa.String(128), nullable=False)
+    oauth_client_id = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
+    )
+    oauth_client_secret = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), nullable=False
+    )
 
     name = sa.Column(sa.String(128), nullable=False)
     home_url = sa.Column(sa.String(1024))
@@ -1603,7 +1608,8 @@ class RedirectUri(Base, ModelMixin):
     __tablename__ = "redirect_uri"
 
     client_id = sa.Column(sa.ForeignKey(Client.id, ondelete="cascade"), nullable=False)
-    uri = sa.Column(sa.String(1024), nullable=False)
+    # Registered OAuth callbacks require exact string comparison.
+    uri = sa.Column(sa.String(1024, collation="utf8mb4_0900_bin"), nullable=False)
 
     client = orm.relationship(Client, backref="redirect_uris")
 
@@ -2488,6 +2494,30 @@ class EmailLog(Base, ModelMixin):
         if commit:
             Session.commit()
         return email_log
+
+    @classmethod
+    def delete(cls, obj_id, commit=False):
+        # SMTP runs after the log is committed. Another delivery may have
+        # updated this alias by the time the failed attempt is removed.
+        alias_id = Session.query(cls.alias_id).filter_by(id=obj_id).scalar()
+        if alias_id is not None:
+            # Keep the same lock order as creation (alias before email_log).
+            Alias.lock_for_update(alias_id)
+        super().delete(obj_id)
+        if alias_id is not None:
+            Session.execute(
+                text(
+                    """
+                    UPDATE alias SET last_email_log_id = (
+                        SELECT MAX(id) FROM email_log WHERE alias_id = :alias_id
+                    )
+                    WHERE id = :alias_id AND last_email_log_id = :log_id
+                    """
+                ),
+                {"alias_id": alias_id, "log_id": obj_id},
+            )
+        if commit:
+            Session.commit()
 
     def __repr__(self):
         return f"<EmailLog {self.id}>"
@@ -4255,7 +4285,9 @@ class PartnerUser(Base, ModelMixin):
         sa.ForeignKey("partner.id", ondelete="cascade"),
         nullable=False,
     )
-    external_user_id = sa.Column(sa.String(128), unique=False, nullable=False)
+    external_user_id = sa.Column(
+        sa.String(128, collation="utf8mb4_0900_bin"), nullable=False
+    )
     partner_email = sa.Column(sa.String(255), unique=False, nullable=True)
 
     user = orm.relationship(User, foreign_keys=[user_id])
@@ -4342,10 +4374,8 @@ class NewsletterUser(Base, ModelMixin):
 
 class ApiToCookieToken(Base, ModelMixin):
     __tablename__ = "api_cookie_token"
-    # Plaintext token_urlsafe value: binary collation keeps SQL equality
-    # case-sensitive, matching PostgreSQL semantics.
     code = sa.Column(
-        sa.String(128, collation="utf8mb4_bin"), unique=True, nullable=False
+        sa.String(128, collation="utf8mb4_0900_bin"), unique=True, nullable=False
     )
     user_id = sa.Column(sa.ForeignKey(User.id, ondelete="cascade"), nullable=False)
     api_key_id = sa.Column(sa.ForeignKey(ApiKey.id, ondelete="cascade"), nullable=False)
@@ -4369,7 +4399,10 @@ class SyncEvent(Base, ModelMixin):
     """This model holds the events that need to be sent to the webhook"""
 
     __tablename__ = "sync_event"
-    content = sa.Column(sa.LargeBinary, unique=False, nullable=False)
+    # A batch can hold 50 alias notes of up to 65,535 bytes each.
+    content = sa.Column(
+        sa.LargeBinary().with_variant(MEDIUMBLOB(), "mysql"), nullable=False
+    )
     taken_time = sa.Column(ArrowType, default=None, nullable=True, server_default=None)
     retry_count = sa.Column(sa.Integer, default=0, nullable=False, server_default="0")
 

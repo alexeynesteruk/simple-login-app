@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from app import config
 from app.extensions import limiter
-from tests.conftest import app as test_app
+from tests.conftest import app as flask_application
 from tests.utils import fix_rate_limit_after_request, login
 
 # IMPORTANT NOTICE
@@ -18,7 +18,7 @@ _ENDPOINT = "/tests/internal/rate_limited"
 _MAX_PER_MINUTE = 3
 
 
-@test_app.route(
+@flask_application.route(
     _ENDPOINT,
     # Disposable databases reuse user IDs while the test Redis persists.
     # Give this run a fresh limiter scope without clearing other Redis keys.

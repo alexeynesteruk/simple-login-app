@@ -4,13 +4,11 @@ import google.oauth2.credentials
 import googleapiclient.discovery
 from flask import jsonify, request
 from flask_login import login_user
-from itsdangerous import Signer
 
 from app import email_utils
 from app.abuser_utils import check_if_abuser_email
-from app.api.base import api_bp
+from app.api.base import api_bp, mfa_signer, valid_device_name
 from app.config import (
-    FLASK_SECRET,
     DISABLE_REGISTRATION,
     google_enabled,
     facebook_enabled,
@@ -57,14 +55,16 @@ def auth_login():
 
     """
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
     password = data.get("password")
     device = data.get("device")
+    if not valid_device_name(device):
+        return jsonify(error="Invalid device name"), 400
 
     email = data.get("email")
-    if not email:
+    if not isinstance(email, str) or not email or not isinstance(password, str):
         LoginEvent(LoginEvent.ActionType.failed, LoginEvent.Source.api).send()
         return jsonify(error="Email or password incorrect"), 400
     email = sanitize_email(email)
@@ -117,10 +117,12 @@ def auth_register():
 
     """
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
     dirty_email = data.get("email")
+    if not isinstance(dirty_email, str) or not dirty_email:
+        return jsonify(error="Provide an email address"), 400
     email = canonicalize_email(dirty_email)
     password = data.get("password")
 
@@ -139,7 +141,7 @@ def auth_register():
         )
         return jsonify(error=f"cannot use {email} as it was previously banned"), 400
 
-    if not password or len(password) < 8:
+    if not isinstance(password, str) or len(password) < 8:
         RegisterEvent(RegisterEvent.ActionType.failed, RegisterEvent.Source.api).send()
         return jsonify(error="password too short"), 400
 
@@ -184,11 +186,13 @@ def auth_activate():
 
     """
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
-    email = sanitize_email(data.get("email"))
-    canonical_email = canonicalize_email(data.get("email"))
+    if not isinstance(data.get("email"), str) or not data["email"]:
+        return jsonify(error="Provide an email address"), 400
+    email = sanitize_email(data["email"])
+    canonical_email = canonicalize_email(email)
     code = data.get("code")
 
     user = User.get_by(email=email) or User.get_by(email=canonical_email)
@@ -238,11 +242,13 @@ def auth_reactivate():
 
     """
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
-    email = sanitize_email(data.get("email"))
-    canonical_email = canonicalize_email(data.get("email"))
+    if not isinstance(data.get("email"), str) or not data["email"]:
+        return jsonify(error="Provide an email address"), 400
+    email = sanitize_email(data["email"])
+    canonical_email = canonicalize_email(email)
 
     user = User.get_by(email=email) or User.get_by(email=canonical_email)
 
@@ -299,11 +305,15 @@ def auth_facebook():
     import facebook
 
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
     facebook_token = data.get("facebook_token")
+    if not isinstance(facebook_token, str) or not facebook_token:
+        return jsonify(error="Provide an access token"), 400
     device = data.get("device")
+    if not valid_device_name(device):
+        return jsonify(error="Invalid device name"), 400
 
     graph = facebook.GraphAPI(access_token=facebook_token)
     user_info = graph.get_object("me", fields="email,name")
@@ -353,11 +363,15 @@ def auth_google():
         return jsonify(error="invalid login mechanism"), 400
 
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not data:
+        return jsonify(error="request body must be a nonempty object"), 400
 
     google_token = data.get("google_token")
+    if not isinstance(google_token, str) or not google_token:
+        return jsonify(error="Provide an access token"), 400
     device = data.get("device")
+    if not valid_device_name(device):
+        return jsonify(error="Invalid device name"), 400
 
     cred = google.oauth2.credentials.Credentials(token=google_token)
 
@@ -393,8 +407,7 @@ def auth_payload(user, device) -> dict:
 
     # do not give api_key, user can only obtain api_key after OTP verification
     if user.enable_otp:
-        s = Signer(FLASK_SECRET)
-        ret["mfa_key"] = s.sign(str(user.id)).decode()
+        ret["mfa_key"] = mfa_signer.sign(str(user.id)).decode()
         ret["api_key"] = None
     else:
         api_key = ApiKey.get_by(user_id=user.id, name=device)
@@ -425,11 +438,13 @@ def forgot_password():
 
     """
     data = request.get_json()
-    if not data or not data.get("email"):
+    if not isinstance(data, dict):
         return jsonify(error="request body must contain email"), 400
 
-    email = sanitize_email(data.get("email"))
-    canonical_email = canonicalize_email(data.get("email"))
+    if not isinstance(data.get("email"), str) or not data["email"]:
+        return jsonify(error="Provide an email address"), 400
+    email = sanitize_email(data["email"])
+    canonical_email = canonicalize_email(email)
 
     user = User.get_by(email=email) or User.get_by(email=canonical_email)
 

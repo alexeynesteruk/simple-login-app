@@ -1,12 +1,6 @@
 """Validation shared by the alias creation and edit APIs."""
 
-from app.config import PAGE_LIMIT
 from app.models import Alias
-
-
-def valid_alias_page(page: int | None) -> bool:
-    """Keep the SQL offset within the range of a nonnegative signed BIGINT."""
-    return page is not None and 0 <= page <= (2**63 - 1) // PAGE_LIMIT
 
 
 def alias_input_error(data: object) -> str | None:

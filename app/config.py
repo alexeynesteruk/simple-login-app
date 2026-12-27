@@ -74,6 +74,26 @@ def get_env_csv(env_var: str, default: Optional[str]) -> list[str]:
     return [field.strip() for field in value.split(",") if field.strip()]
 
 
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
+
+
+def get_env_bool(env_var: str, default: bool) -> bool:
+    """
+    Get an env variable as a boolean.
+    Accepts 1/true/yes/on and 0/false/no/off (case-insensitive).
+    Unset or empty returns default; anything else raises so typos fail loudly.
+    """
+    value = os.getenv(env_var, "").strip().lower()
+    if not value:
+        return default
+    if value in _TRUE_VALUES:
+        return True
+    if value in _FALSE_VALUES:
+        return False
+    raise ValueError(f"Invalid boolean for env var {env_var}: {value!r}")
+
+
 config_file = os.environ.get("CONFIG")
 if config_file:
     config_file = get_abs_path(config_file)
@@ -106,7 +126,8 @@ SENTRY_TRACE_RATE = float(os.environ.get("SENTRY_TRACE_RATE", "0.001"))
 SENTRY_FRONT_END_DSN = os.environ.get("SENTRY_FRONT_END_DSN") or SENTRY_DSN
 
 # Email related settings
-NOT_SEND_EMAIL = "NOT_SEND_EMAIL" in os.environ
+# An empty flag historically suppressed delivery; only an unset flag defaults to sending.
+NOT_SEND_EMAIL = get_env_bool("NOT_SEND_EMAIL", default="NOT_SEND_EMAIL" in os.environ)
 EMAIL_DOMAIN = os.environ["EMAIL_DOMAIN"].lower()
 SUPPORT_EMAIL = os.environ["SUPPORT_EMAIL"]
 SUPPORT_NAME = os.environ.get("SUPPORT_NAME", "Son from SimpleLogin")
@@ -544,6 +565,9 @@ NOREPLIES = sl_getenv("NOREPLIES", list) or list({NOREPLY_EMAIL, PARTNER_NOREPLY
 
 ALIAS_LIMIT = os.environ.get("ALIAS_LIMIT") or "100/day;50/hour;5/minute"
 
+# Shared per-user budget for contact creation through the API and the dashboard
+CONTACT_CREATION_LIMIT = os.environ.get("CONTACT_CREATION_LIMIT") or "100/6 hours"
+
 ENABLE_SPAM_ASSASSIN = "ENABLE_SPAM_ASSASSIN" in os.environ
 
 # Creating new "Sign in with SimpleLogin" clients is disabled unless this is set
@@ -738,6 +762,15 @@ MAX_API_KEYS = int(os.environ.get("MAX_API_KEYS", 30))
 UPCLOUD_USERNAME = os.environ.get("UPCLOUD_USERNAME", None)
 UPCLOUD_PASSWORD = os.environ.get("UPCLOUD_PASSWORD", None)
 UPCLOUD_DB_ID = os.environ.get("UPCLOUD_DB_ID", None)
+
+# Monitoring config
+MONITOR_POSTFIX = get_env_bool("MONITOR_POSTFIX", True)
+MONITOR_DB_CONNECTIONS = get_env_bool("MONITOR_DB_CONNECTIONS", True)
+MONITOR_SYNC_EVENTS = get_env_bool("MONITOR_SYNC_EVENTS", True)
+MONITOR_JOBS = get_env_bool("MONITOR_JOBS", True)
+MONITOR_PGP_SIGNER_KEY = get_env_bool("MONITOR_PGP_SIGNER_KEY", True)
+# Exports Upcloud managed-DB metrics
+MONITOR_UPCLOUD_DB = get_env_bool("MONITOR_UPCLOUD_DB", False)
 
 STORE_TRANSACTIONAL_EMAILS = "STORE_TRANSACTIONAL_EMAILS" in os.environ
 

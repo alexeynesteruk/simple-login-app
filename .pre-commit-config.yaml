@@ -3,23 +3,26 @@ default_language_version:
   python: python3
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.2.0
+    rev: v6.0.0
     hooks:
       - id: check-yaml
       - id: trailing-whitespace
-  - repo: https://github.com/djlint/djLint
-    rev: v1.35.3
+  # Match the development and CI tool versions pinned in uv.lock.
+  - repo: local
     hooks:
       - id: djlint-jinja
+        name: Format Jinja templates
+        language: system
         types: [file]
         files: \.html$
-        entry: djlint --reformat
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    # Ruff version.
-    rev: v0.1.5
-    hooks:
-      # Run the linter.
+        entry: uv run --locked djlint --reformat
       - id: ruff
-        args: [ --fix ]
-      # Run the formatter.
+        name: Ruff lint
+        language: system
+        types_or: [python, pyi]
+        entry: uv run --locked ruff check --force-exclude --fix
       - id: ruff-format
+        name: Ruff format
+        language: system
+        types_or: [python, pyi]
+        entry: uv run --locked ruff format --force-exclude

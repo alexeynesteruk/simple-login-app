@@ -32,7 +32,7 @@
           <form method="post">
             {{ form.csrf_token }}
             <input type="hidden" name="action" value="restore-all">
-            <span id='restore-all-btn'
+            <span id="restore-all-btn"
                   data-toggle="tooltip"
                   title="Restore all alias from the trash"
                   class="btn btn-primary mr-2">
@@ -45,7 +45,7 @@
             <form method="post">
               {{ form.csrf_token }}
               <input type="hidden" name="action" value="trash-all">
-              <span id='delete-all-btn'
+              <span id="delete-all-btn"
                     data-toggle="tooltip"
                     title="Delete all trashed alias"
                     class="btn btn-danger">
@@ -95,10 +95,12 @@
         <nav aria-label="Alias navigation">
           <ul class="pagination">
             <li class="page-item mr-1">
-              <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}" href="{{ url_for('dashboard.alias_trash', page=page-1) }}">Previous</a>
+              <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.alias_trash', page=page-1) }}">Previous</a>
             </li>
             <li class="page-item">
-              <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}" href="{{ url_for('dashboard.alias_trash', page=(page+1) ) }}">Next</a>
+              <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.alias_trash', page=(page+1)) }}">Next</a>
             </li>
           </ul>
         </nav>
@@ -109,7 +111,7 @@
     $("#restore-all-btn").on("click", function (e) {
         let that = $(this);
 
-        bootbox.confirm({
+        showDialog({
             message: "Are you sure you want to restore all aliases?",
             buttons: {
                 confirm: {
@@ -132,7 +134,7 @@
     $("#delete-all-btn").on("click", function (e) {
         let that = $(this);
 
-        bootbox.confirm({
+        showDialog({
             message: "This will permanently delete all alias in the trash. Are you sure?",
             buttons: {
                 confirm: {

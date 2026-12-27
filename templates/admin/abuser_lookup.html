@@ -1,4 +1,4 @@
-{% extends 'admin/master.html' %}
+{% extends "admin/master.html" %}
 
 {% macro show_user_overview(bundle) -%}
   <h5>Overview</h5>
@@ -13,17 +13,17 @@
     <tbody>
       <tr>
         <td>
-          {% if bundle.get('user', None) %}
+          {% if bundle.get("user", None) %}
 
-            <a href="/admin/user/?search={{ bundle.get("user").id }}">{{ bundle.get("user").id }}</a>
+            <a href="/admin/user/?search={{ bundle.get('user').id }}">{{ bundle.get("user").id }}</a>
           {% else %}
             {{ bundle.get("account_id") }}
           {% endif %}
         </td>
         <td>
-          {% if bundle.get('user', None) %}
+          {% if bundle.get("user", None) %}
 
-            <a href="/admin/admin.email_search/?query={{ bundle.get("user").email }}">{{ bundle.get("user").email }}</a>
+            <a href="/admin/admin.email_search/?query={{ bundle.get('user').email }}">{{ bundle.get("user").email }}</a>
           {% else %}
             {{ bundle.get('email', '') }}
           {% endif %}
@@ -57,15 +57,15 @@
 {% macro show_bundle(no, bundle) -%}
   <h3>Bundle #{{ no + 1 }}</h3>
   {{ show_user_overview(bundle) }}
-  {% if bundle.get('aliases', []) %}
+  {% if bundle.get("aliases", []) %}
 
     <h5>List of aliases</h5>
-    {{ show_emails_table(bundle.get('aliases', []) ) }}
+    {{ show_emails_table(bundle.get('aliases', [])) }}
   {% endif %}
-  {% if bundle.get('mailboxes', []) %}
+  {% if bundle.get("mailboxes", []) %}
 
     <h5>List of mailboxes</h5>
-    {{ show_emails_table(bundle.get('mailboxes', []) ) }}
+    {{ show_emails_table(bundle.get('mailboxes', [])) }}
   {% endif %}
   <hr>
 {%- endmacro %}
@@ -152,5 +152,5 @@
       {{ show_bundles(data.bundles) }}
     </div>
   {% endif %}
-</div>
+  </div>
 {% endblock %}

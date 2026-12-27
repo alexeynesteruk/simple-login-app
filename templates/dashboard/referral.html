@@ -113,7 +113,7 @@
           <form method="post">
             <input type="hidden" name="form-name" value="delete">
             <input type="hidden" name="referral-id" value="{{ referral.id }}">
-            <span class="delete-referral  float-right btn btn-outline-danger">Delete</span>
+            <span class="delete-referral float-right btn btn-outline-danger">Delete</span>
           </form>
         </div>
       </div>
@@ -174,7 +174,7 @@
     $(".delete-referral").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "Deleting this code permanently removes the link to everyone who signed up with it, "
           + "and its ?slref= link will stop working. This cannot be undone.",
         buttons: {

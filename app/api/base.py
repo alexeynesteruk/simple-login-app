@@ -4,8 +4,10 @@ from typing import Tuple, Optional
 import arrow
 from flask import Blueprint, request, jsonify, g
 from flask_login import current_user
+from itsdangerous import TimestampSigner
 
 from app import constants
+from app.config import FLASK_SECRET
 from app.db import Session
 from app.models import ApiKey
 from app.session import is_session_sudo_mode_active
@@ -13,6 +15,15 @@ from app.session import is_session_sudo_mode_active
 api_bp = Blueprint(name="api", import_name=__name__, url_prefix="/api")
 
 SUDO_MODE_MINUTES_VALID = 5
+MFA_KEY_MAX_AGE_SECONDS = 5 * 60
+mfa_signer = TimestampSigner(FLASK_SECRET, salt="api-login-mfa")
+
+
+def valid_device_name(device: object) -> bool:
+    """An optional API key label must fit in the MySQL name column."""
+    return device is None or (
+        isinstance(device, str) and len(device) <= ApiKey.name.type.length
+    )
 
 
 def authorize_request() -> Optional[Tuple[str, int]]:

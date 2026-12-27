@@ -39,17 +39,18 @@ This can be either due to:
 1) Postfix doesn't recognize the alias domain
 2) Postfix can't connect to the `sl-email` container
 3) `sl-email` container can't connect to Postfix
-4) Postfix can't send emails to
+4) Postfix cannot deliver to the destination mail server
 
 ### B.1
-For 1), this can mean the `/etc/postfix/pgsql-relay-domains.cf` and `/etc/postfix/pgsql-transport-maps.cf` aren't correctly set up.
-To test 1), `postmap -q mydomain.com pgsql:/etc/postfix/pgsql-relay-domains.cf` should return `mydomain.com`.
+On VM-alpha, check the [local domain table and its synchronization timer](fork-and-deployment.md#mail-routing-on-alpha).
+For a fresh installation using direct MySQL maps, the `/etc/postfix/mysql-relay-domains.cf` and `/etc/postfix/mysql-transport-maps.cf` files may be misconfigured.
+To test 1), `postmap -q mydomain.com mysql:/etc/postfix/mysql-relay-domains.cf` should return `mydomain.com`.
 
-And `postmap -q not-exist.com pgsql:/etc/postfix/pgsql-relay-domains.cf` should return nothing.
+And `postmap -q not-exist.com mysql:/etc/postfix/mysql-relay-domains.cf` should return nothing.
 
-`postmap -q mydomain.com pgsql:/etc/postfix/pgsql-transport-maps.cf` should return `smtp:127.0.0.1:20381`
+`postmap -q mydomain.com mysql:/etc/postfix/mysql-transport-maps.cf` should return `smtp:127.0.0.1:20381`
 
-And `postmap -q not-exist.com pgsql:/etc/postfix/pgsql-transport-maps.cf` should return nothing.
+And `postmap -q not-exist.com mysql:/etc/postfix/mysql-transport-maps.cf` should return nothing.
 
 ### B.2
 For 2), you can check in the `sl-email` log by running `docker logs sl-email` and if the incoming email doesn't appear there,

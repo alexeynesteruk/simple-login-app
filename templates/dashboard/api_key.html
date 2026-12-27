@@ -85,7 +85,7 @@
     $(".delete-api-key").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "If this API Key is currently in use, you might need to login again on the corresponding device, please confirm.",
         buttons: {
           confirm: {
@@ -110,7 +110,7 @@
     $(".delete-all-api-keys").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "This will delete all API Keys, they will all stop working, are you sure?",
         buttons: {
           confirm: {

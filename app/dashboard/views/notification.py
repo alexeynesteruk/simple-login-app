@@ -5,6 +5,7 @@ from app.config import PAGE_LIMIT
 from app.dashboard.base import dashboard_bp
 from app.db import Session
 from app.models import Notification
+from app.utils import valid_page
 
 
 @dashboard_bp.route("/notification/<notification_id>", methods=["GET", "POST"])
@@ -41,16 +42,15 @@ def notification_route(notification_id):
 @dashboard_bp.route("/notifications", methods=["GET", "POST"])
 @login_required
 def notifications_route():
-    page = 0
-    if request.args.get("page"):
-        try:
-            page = int(request.args.get("page"))
-        except ValueError:
-            pass
+    page = request.args.get("page", default=0, type=int)
+    if not valid_page(page):
+        page = 0
 
     notifications = (
         Notification.filter_by(user_id=current_user.id)
-        .order_by(Notification.read, Notification.created_at.desc())
+        .order_by(
+            Notification.read, Notification.created_at.desc(), Notification.id.desc()
+        )
         .limit(PAGE_LIMIT + 1)  # load a record more to know whether there's more
         .offset(page * PAGE_LIMIT)
         .all()
@@ -58,7 +58,7 @@ def notifications_route():
 
     return render_template(
         "dashboard/notifications.html",
-        notifications=notifications,
+        notifications=notifications[:PAGE_LIMIT],
         page=page,
         last_page=len(notifications) <= PAGE_LIMIT,
     )

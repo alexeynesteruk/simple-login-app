@@ -1,11 +1,10 @@
 import pyotp
 from flask import jsonify, request
 from flask_login import login_user
-from itsdangerous import Signer
+from itsdangerous import BadSignature
 
 from app import parallel_limiter
-from app.api.base import api_bp
-from app.config import FLASK_SECRET
+from app.api.base import MFA_KEY_MAX_AGE_SECONDS, api_bp, mfa_signer, valid_device_name
 from app.db import Session
 from app.email_utils import send_invalid_totp_login_email
 from app.extensions import limiter
@@ -34,22 +33,32 @@ def auth_mfa():
 
     """
     data = request.get_json()
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify(error="request body cannot be empty"), 400
 
     mfa_token = data.get("mfa_token")
     mfa_key = data.get("mfa_key")
     device = data.get("device")
+    if not valid_device_name(device):
+        return jsonify(error="Invalid device name"), 400
 
-    s = Signer(FLASK_SECRET)
+    if not isinstance(mfa_key, str):
+        return jsonify(error="Invalid mfa_key"), 400
     try:
-        user_id = int(s.unsign(mfa_key))
-    except Exception:
+        user_id = int(mfa_signer.unsign(mfa_key, max_age=MFA_KEY_MAX_AGE_SECONDS))
+    except (BadSignature, ValueError):
         return jsonify(error="Invalid mfa_key"), 400
 
-    user = User.get(user_id)
+    # Requests from different IPs can race even with the per-IP limiter.
+    user = (
+        User.filter_by(id=user_id)
+        .enable_eagerloads(False)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
 
-    if not user:
+    if not user or user.disabled or not user.activated or not user.is_active():
         return jsonify(error="Invalid mfa_key"), 400
     elif not user.enable_otp:
         return (
@@ -57,6 +66,18 @@ def auth_mfa():
             400,
         )
 
+    # Older mobile clients can send the code as a JSON number. Compare and
+    # store the same string representation for both wire formats.
+    if isinstance(mfa_token, int) and not isinstance(mfa_token, bool):
+        mfa_token = str(mfa_token).zfill(6)
+    if (
+        not user.otp_secret
+        or not isinstance(mfa_token, str)
+        or len(mfa_token) != 6
+        or not mfa_token.isascii()
+        or not mfa_token.isdigit()
+    ):
+        return jsonify(error="Wrong TOTP Token"), 400
     totp = pyotp.TOTP(user.otp_secret)
     if not totp.verify(mfa_token, valid_window=2) or user.last_otp == mfa_token:
         send_invalid_totp_login_email(user, "TOTP")

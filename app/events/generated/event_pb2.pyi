@@ -1,7 +1,8 @@
 from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from typing import ClassVar as _ClassVar, Iterable as _Iterable, Mapping as _Mapping, Optional as _Optional, Union as _Union
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
+from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
@@ -11,7 +12,7 @@ class UserPlanChanged(_message.Message):
     LIFETIME_FIELD_NUMBER: _ClassVar[int]
     plan_end_time: int
     lifetime: bool
-    def __init__(self, plan_end_time: _Optional[int] = ..., lifetime: bool = ...) -> None: ...
+    def __init__(self, plan_end_time: _Optional[int] = ..., lifetime: _Optional[bool] = ...) -> None: ...
 
 class UserDeleted(_message.Message):
     __slots__ = ()
@@ -29,7 +30,7 @@ class AliasCreated(_message.Message):
     note: str
     enabled: bool
     created_at: int
-    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., note: _Optional[str] = ..., enabled: bool = ..., created_at: _Optional[int] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., note: _Optional[str] = ..., enabled: _Optional[bool] = ..., created_at: _Optional[int] = ...) -> None: ...
 
 class AliasStatusChanged(_message.Message):
     __slots__ = ("id", "email", "enabled", "created_at")
@@ -41,7 +42,7 @@ class AliasStatusChanged(_message.Message):
     email: str
     enabled: bool
     created_at: int
-    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., enabled: bool = ..., created_at: _Optional[int] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., email: _Optional[str] = ..., enabled: _Optional[bool] = ..., created_at: _Optional[int] = ...) -> None: ...
 
 class AliasDeleted(_message.Message):
     __slots__ = ("id", "email")

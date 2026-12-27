@@ -36,9 +36,9 @@
             Domain: {{ custom_domain.domain }} or <b>@</b>
             <br />
             Value: <em data-toggle="tooltip"
-     title="Click to copy"
-     class="clipboard"
-     data-clipboard-text="{{ ownership_records.recommended }}">{{ ownership_records.recommended }}</em>
+                       title="Click to copy"
+                       class="clipboard"
+                       data-clipboard-text="{{ ownership_records.recommended }}">{{ ownership_records.recommended }}</em>
           </div>
           <form method="post" action="#ownership-form">
             {{ csrf_form.csrf_token }}
@@ -59,12 +59,12 @@
               </div>
             </div>
           {% endif %}
-        </div>
-      {% endif %}
-      <hr />
+          </div>
+        {% endif %}
+        <hr />
     {% endif %}
-    <div class="{% if not custom_domain.ownership_verified %}
-       disabled-content{% endif %}" id="dns-setup">
+    <div class="{% if not custom_domain.ownership_verified %} disabled-content{% endif %}"
+         id="dns-setup">
       {% if not custom_domain.ownership_verified %}
 
         <div class="alert alert-warning">A domain ownership must be verified first.</div>
@@ -102,9 +102,9 @@
             Priority: {{ prio }}
             <br />
             Target: <em data-toggle="tooltip"
-     title="Click to copy"
-     class="clipboard"
-     data-clipboard-text="{{ expected_mx_records[prio].recommended }}">{{ expected_mx_records[prio].recommended }}</em>
+                        title="Click to copy"
+                        class="clipboard"
+                        data-clipboard-text="{{ expected_mx_records[prio].recommended }}">{{ expected_mx_records[prio].recommended }}</em>
           </div>
         {% endfor %}
         <form method="post" action="#mx-form">
@@ -243,9 +243,9 @@
             Record: CNAME
             <br />
             Domain: <em data-toggle="tooltip"
-     title="Click to copy"
-     class="clipboard"
-     data-clipboard-text="{{ dkim_prefix }}">{{ dkim_prefix }}</em>
+                        title="Click to copy"
+                        class="clipboard"
+                        data-clipboard-text="{{ dkim_prefix }}">{{ dkim_prefix }}</em>
             <br />
             Value:
             <em data-toggle="tooltip"
@@ -334,9 +334,9 @@
           Record: TXT
           <br />
           Domain: <em data-toggle="tooltip"
-     title="Click to copy"
-     class="clipboard"
-     data-clipboard-text="_dmarc">_dmarc</em>
+                      title="Click to copy"
+                      class="clipboard"
+                      data-clipboard-text="_dmarc">_dmarc</em>
           <br />
           Value:
           <em data-toggle="tooltip"

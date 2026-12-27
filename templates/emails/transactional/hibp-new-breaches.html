@@ -8,6 +8,7 @@
 
   <ol>
     {%- for alias in breached_aliases[:10] %}
+
       <li>
         {% call text() %}
           <b>{{ alias.email }}</b> was found in {{ alias.hibp_breaches|count }} data breaches.
@@ -15,6 +16,7 @@
           <ul>
             {% set breaches = alias.hibp_breaches|sort(attribute='date', reverse=True) %}
             {%- for breach in breaches[:4] %}
+
               <li>
                 <b>{{ breach.name }}</b>
                 {% if breach.date %}({{ breach.date.format("YYYY-MM-DD") }}){% endif %}
@@ -22,18 +24,16 @@
               </li>
             {%- endfor %}
           </ul>
-          {% if  breaches|length > 4 %}And {{ breaches|length - 4 }} more data breaches...{% endif %}
+          {% if breaches|length > 4 %}And {{ breaches|length - 4 }} more data breaches...{% endif %}
         {% endcall %}
-
       </li>
     {%- endfor %}
   </ol>
-  {% if  breached_aliases|length > 10 %}
+  {% if breached_aliases|length > 10 %}
 
     {% call text() %}
       And {{ breached_aliases|length - 10 }} more aliases...
     {% endcall %}
-
   {% endif %}
   {% call text() %}
     For more information, check

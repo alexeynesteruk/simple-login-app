@@ -7,7 +7,7 @@
   <div class="card">
     <div class="card-body">
       <h1 class="h3">New Custom Alias</h1>
-      {% if  user_custom_domains|length == 0 and not DISABLE_ALIAS_SUFFIX %}
+      {% if user_custom_domains|length == 0 and not DISABLE_ALIAS_SUFFIX %}
 
         <div class="row">
           <div class="col p-1">
@@ -42,8 +42,8 @@
             <select class="form-control" name="signed-alias-suffix">
               {% for alias_suffix in alias_suffixes %}
 
-                <option value="{{ alias_suffix.signed_suffix }}" {% if alias_suffix.is_premium %}
-                   title="Only available to Premium accounts" {% elif not alias_suffix.is_custom and at_least_a_premium_domain %} title="Available to all accounts" {% endif %}>
+                <option value="{{ alias_suffix.signed_suffix }}"
+                        {% if alias_suffix.is_premium %} title="Only available to Premium accounts" {% elif not alias_suffix.is_custom and at_least_a_premium_domain %} title="Available to all accounts" {% endif %}>
                   {% if alias_suffix.is_custom %}
                     {% if alias_suffix.mx_verified %}
 
@@ -74,7 +74,8 @@
                     required>
               {% for mailbox in mailboxes %}
 
-                <option value="{{ mailbox.id }}" {% if mailbox.id == current_user.default_mailbox_id %}selected{% endif %}>{{ mailbox.email }}</option>
+                <option value="{{ mailbox.id }}"
+                        {% if mailbox.id == current_user.default_mailbox_id %}selected{% endif %}>{{ mailbox.email }}</option>
               {% endfor %}
             </select>
             <div class="small-text">The mailbox(es) that owns this alias.</div>
@@ -99,6 +100,7 @@
   </div>
 {% endblock %}
 {% block script %}
+
   <script>
     $('.mailbox-select').multipleSelect();
 

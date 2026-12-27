@@ -665,7 +665,7 @@ def test_search_type_defaults_to_email(flask_client):
     r = flask_client.get(url_for("admin_email_search.index"))
     assert r.status_code == 200
     # Check that email option is checked (radio button)
-    assert b'value="email" checked' in r.data
+    assert b'name="search_type" value="email" checked' in b" ".join(r.data.split())
 
 
 def test_search_type_preserves_alias_selection(flask_client):
@@ -678,7 +678,7 @@ def test_search_type_preserves_alias_selection(flask_client):
     )
     assert r.status_code == 200
     # Check that alias option is checked (radio button)
-    assert b'value="alias" checked' in r.data
+    assert b'name="search_type" value="alias" checked' in b" ".join(r.data.split())
 
 
 # ============================================================================
@@ -1051,7 +1051,7 @@ def test_regex_search_type_preserved(flask_client):
     )
     assert r.status_code == 200
     # Check that regex option is checked (radio button)
-    assert b'value="regex" checked' in r.data
+    assert b'name="search_type" value="regex" checked' in b" ".join(r.data.split())
 
 
 def test_regex_search_no_results(flask_client):

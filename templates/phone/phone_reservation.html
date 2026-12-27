@@ -39,7 +39,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="message in messages">
+            <tr v-for="message in messages" :key="message.id">
               <td>[[ message.from_number ]]</td>
               <td>[[ message.created_at ]]</td>
               <td>[[ message.body ]]</td>
@@ -65,42 +65,36 @@
 {% block script %}
 
   <script>
-    var app = new Vue({
-      el: '#message-app',
-      delimiters: ["[[", "]]"], // necessary to avoid conflict with jinja
-      data: {
+    Vue.createApp({
+      compilerOptions: { delimiters: ["[[", "]]"] },
+      data: () => ({
         messages: [],
         loading: true,
-      },
-      async mounted() {
-        await this.loadMessage();
-
-        // refresh every 5 seconds
-        this.intervalId = window.setInterval(this.loadMessage, 5000)
+      }),
+      mounted() {
+        this.loadMessage();
       },
       methods: {
         loadMessage: async function () {
-          let that = this;
-          console.log("load messages");
-
-          let res = await fetch(`/api/phone/reservations/{{reservation.id}}`, {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-                '{{HEADER_ALLOW_API_COOKIES}}': 'allow'
+          try {
+            const res = await fetch(`/api/phone/reservations/{{reservation.id}}`, {
+              headers: { '{{HEADER_ALLOW_API_COOKIES}}': 'allow' }
+            });
+            if (res.ok) {
+              const json = await res.json();
+              this.messages = json.messages;
+              this.loading = false;
+              if (json.ended) return;
+            } else if (res.status < 500) {
+              toastr.error("Could not load messages. Please refresh the page.");
+              return;
             }
-          });
-          if (res.ok) {
-            let json = await res.json();
-            that.messages = json.messages;
-            that.loading = false;
-            if (res.ended) {
-              console.log("clear interval")
-              window.clearInterval(that.intervalId);
-            }
+          } catch {
+            // Retry transient connection failures on the next poll.
           }
+          window.setTimeout(this.loadMessage, 5000);
         }
       }
-    })
+    }).mount('#message-app');
   </script>
 {% endblock %}

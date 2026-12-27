@@ -24,7 +24,7 @@
   {% endif %}
   <form method="post"
         enctype="multipart/form-data"
-        action="{{ url_for('developer.client_detail', client_id=client.id, action="edit") }}">
+        action="{{ url_for('developer.client_detail', client_id=client.id, action='edit') }}">
     {{ form.csrf_token }}
     <h1 class="h2">Info</h1>
     <div class="form-group">
@@ -64,9 +64,9 @@
   {#    <div class="form-group">#}
   {#      <label class="form-label">Tell us about your app</label>#}
   {#      {{ approval_form.description(#}
-        {#          class="form-control", rows="10",#}
-        {#          placeholder="This information is used for approving your application. Please give us as much info as you can, for example where you plan to use SimpleLogin, for which community, etc."#}
-        {#) }}#}
+  {#          class="form-control", rows="10",#}
+  {#          placeholder="This information is used for approving your application. Please give us as much info as you can, for example where you plan to use SimpleLogin, for which community, etc."#}
+  {#) }}#}
   {#      {{ render_field_errors(approval_form.description) }}#}
   {#    </div>#}
   {##}

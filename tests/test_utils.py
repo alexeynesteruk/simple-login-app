@@ -81,7 +81,7 @@ def canonicalize_email_cases():
         yield ("a.b+c@other.com", "a.b+c@other.com")
 
 
-@pytest.mark.parametrize("dirty,clean", canonicalize_email_cases())
+@pytest.mark.parametrize("dirty,clean", list(canonicalize_email_cases()))
 def test_canonicalize_email(dirty: str, clean: str):
     assert canonicalize_email(dirty) == clean
 

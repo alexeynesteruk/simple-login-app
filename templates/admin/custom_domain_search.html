@@ -1,4 +1,4 @@
-{% extends 'admin/master.html' %}
+{% extends "admin/master.html" %}
 
 {# This page renders its own header card: hide flask-admin's page title #}
 {% block page_title %}{% endblock %}
@@ -641,8 +641,7 @@
   {% set domain = domain_data.domain %}
   {% set alias_count = helper.alias_count(domain) %}
   <div class="card mb-4 border-0 shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center {% if domain.pending_deletion %}
-       header-danger{% else %}header-success{% endif %}">
+    <div class="card-header d-flex justify-content-between align-items-center {% if domain.pending_deletion %} header-danger{% else %}header-success{% endif %}">
       <h5 class="mb-0">
         <i class="fa fa-globe mr-2"></i>{{ domain.domain }}{{ copy_btn(domain.domain) }}
         {% if domain.pending_deletion %}<span class="badge badge-light ml-2">Pending Deletion</span>{% endif %}
@@ -834,7 +833,9 @@
                 <i class="fa fa-at mr-2"></i>Aliases
                 <span class="badge badge-secondary ml-2">{{ alias_count }} total</span>
               </h6>
-              {% if alias_count > 25 %}<small class="text-muted">Page {{ alias_page }} of {{ total_pages }}</small>{% endif %}
+              {% if alias_count > 25 %}
+
+                <small class="text-muted">Page {{ alias_page }} of {{ total_pages }}</small>{% endif %}
             </div>
             <div class="card-body p-0">
               {% if aliases %}
@@ -1039,11 +1040,11 @@
                     class="close text-white"
                     data-dismiss="modal"
                     aria-label="Close">
-              <span aria-hidden="true">&times;</span>
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           <form action="{{ url_for('admin_custom_domain_search.delete_custom_domain') }}"
-                method="POST"
+                method="post"
                 id="deleteDomainForm{{ domain.id }}">
             {{ csrf_form.csrf_token }}
             <div class="modal-body">

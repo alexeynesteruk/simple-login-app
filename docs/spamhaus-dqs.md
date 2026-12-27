@@ -57,8 +57,8 @@ postmap /etc/postfix/dnsbl-reply-map
 Update Postfix configuration to reject messages coming from blocked domains:
 
 ```patch
-  relay_domains = pgsql:/etc/postfix/pgsql-relay-domains.cf
-  transport_maps = pgsql:/etc/postfix/pgsql-transport-maps.cf
+  relay_domains = proxy:mysql:/etc/postfix/mysql-relay-domains.cf
+  transport_maps = proxy:mysql:/etc/postfix/mysql-transport-maps.cf
 
 + rbl_reply_maps = lmdb:/etc/postfix/dnsbl-reply-map
 

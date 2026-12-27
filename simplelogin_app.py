@@ -441,12 +441,12 @@ def create_simplelogin_app():
         app.config["SESSION_COOKIE_SECURE"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if config.MEM_STORE_URI:
-        app.config[
-            flask_limiter.constants.ConfigVars.STORAGE_URI
-        ] = config.MEM_STORE_URI
-        app.config[
-            flask_limiter.constants.ConfigVars.STORAGE_OPTIONS
-        ] = redis_storage_options(config.MEM_STORE_URI)
+        app.config[flask_limiter.constants.ConfigVars.STORAGE_URI] = (
+            config.MEM_STORE_URI
+        )
+        app.config[flask_limiter.constants.ConfigVars.STORAGE_OPTIONS] = (
+            redis_storage_options(config.MEM_STORE_URI)
+        )
         initialize_redis_services(app, config.MEM_STORE_URI)
 
     # Fail open: if Redis is unavailable, serve the request without rate limiting

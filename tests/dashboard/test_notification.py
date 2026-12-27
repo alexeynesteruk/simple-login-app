@@ -82,3 +82,21 @@ def test_notification_api_returns_title_as_json_value(flask_client):
     # JSON transport carries the title verbatim as a value; the escaping
     # boundary is the client-side v-text binding, verified above.
     assert r.json["notifications"][0]["title"] == payload
+
+
+def test_notifications_pages_do_not_repeat_the_lookahead_row(flask_client, monkeypatch):
+    user = login(flask_client)
+    monkeypatch.setattr("app.dashboard.views.notification.PAGE_LIMIT", 2)
+    for i in range(3):
+        Notification.create(user_id=user.id, title=f"Page marker {i}", message="body")
+    Session.commit()
+
+    for page in (0, -1, 2**63):
+        response = flask_client.get(url_for("dashboard.notifications_route", page=page))
+        assert response.status_code == 200
+        assert b"Page marker 2" in response.data
+        assert b"Page marker 1" in response.data
+        assert b"Page marker 0" not in response.data
+    second = flask_client.get(url_for("dashboard.notifications_route", page=1))
+    assert b"Page marker 0" in second.data
+    assert b"Page marker 1" not in second.data

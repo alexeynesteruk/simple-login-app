@@ -119,18 +119,13 @@ Return 403 if user has enabled FIDO. The client can display a message to suggest
 
 Input:
 
-- mfa_token: OTP token that user enters
-- mfa_key: MFA key obtained in previous auth request, e.g. /api/auth/login
+- mfa_token: six-digit OTP as a string, including leading zeros
+- mfa_key: MFA key from the previous auth request. Keys expire after five minutes.
 - device: the device name, used to create an ApiKey associated with this device
 
-Output:
-
-- name: user name, could be an empty string
-- api_key: if MFA is not enabled, the `api key` is returned right away.
-- email: user email
-
-The `api_key` is used in all subsequent requests. It's empty if MFA is enabled. If user hasn't enabled MFA, `mfa_key` is
-empty.
+On success the response includes the user’s `name`, `email` and `api_key`
+for subsequent requests. If the MFA key has expired, repeat the login request
+to obtain a new one.
 
 #### POST /api/auth/facebook
 
@@ -685,7 +680,10 @@ Please note that last_email_sent_timestamp and last_email_sent_date can be null.
 
 #### POST /api/aliases/:alias_id/contacts
 
-Create a new contact for an alias.
+Create a new contact for an alias. By default a user can make 100 contact creation
+attempts every six hours across the dashboard and API. Further requests return
+HTTP 429. Self-hosted installations can configure `CONTACT_CREATION_LIMIT` to
+change this limit.
 
 Input:
 

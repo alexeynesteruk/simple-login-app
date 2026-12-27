@@ -50,7 +50,10 @@
                         id="pgp-public-key"
                         placeholder="(Drag and drop or paste your pgp public key here)&#10;-----BEGIN PGP PUBLIC KEY BLOCK-----">{{ contact.pgp_public_key or "" }}</textarea>
             </div>
-            <button class="btn btn-primary" name="action" {% if not current_user.is_premium() %}disabled{% endif %} value="save">Save</button>
+            <button class="btn btn-primary"
+                    name="action"
+                    {% if not current_user.is_premium() %}disabled{% endif %}
+                    value="save">Save</button>
             {% if contact.pgp_finger_print %}
 
               <button class="btn btn-danger float-right" name="action" value="remove">Remove</button>

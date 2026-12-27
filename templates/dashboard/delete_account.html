@@ -25,7 +25,7 @@
     $(".delete-account").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "All your data including your aliases will be deleted, " +
           "other people might not be able to reach you after, " +
           " please confirm.",

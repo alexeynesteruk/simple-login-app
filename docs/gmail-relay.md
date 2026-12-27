@@ -82,8 +82,8 @@ mydestination = localhost.localdomain, localhost
 myhostname = app.mydomain.com
 mydomain = mydomain.com
 myorigin = /etc/mailname
-relay_domains = pgsql:/etc/postfix/pgsql-relay-domains.cf
-transport_maps = pgsql:/etc/postfix/pgsql-transport-maps.cf
+relay_domains = proxy:mysql:/etc/postfix/mysql-relay-domains.cf
+transport_maps = proxy:mysql:/etc/postfix/mysql-transport-maps.cf
 
 # HELO restrictions
 smtpd_delay_reject = yes

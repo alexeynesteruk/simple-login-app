@@ -53,14 +53,14 @@
 
           <div class="mt-2">
             <span class="text-danger float-left">Pending email change: {{ pending_email }}</span>
-            <form method="POST"
+            <form method="post"
                   action="{{ url_for('dashboard.resend_email_change') }}"
                   class="float-left ml-2">
               {{ change_email_form.csrf_token }}
               <a onclick="this.closest('form').submit()"
                  class="btn btn-secondary btn-sm">Resend confirmation email</a>
             </form>
-            <form method="POST"
+            <form method="post"
                   action="{{ url_for('dashboard.cancel_email_change') }}"
                   class="float-left ml-2">
               {{ change_email_form.csrf_token }}
@@ -215,7 +215,7 @@
         $("#unlink-btn").on("click", function (e) {
             let that = $(this);
 
-            bootbox.confirm({
+            showDialog({
                 message: "All your aliases will be removed from Proton Pass. Are you sure?",
                 buttons: {
                     confirm: {

@@ -270,3 +270,49 @@ def test_auth_login_forgot_password(flask_client):
     )
 
     assert r.status_code == 200
+
+
+@pytest.mark.parametrize("password", ["a" * 73, "ä" * 60, "🔒" * 25])
+def test_long_password_round_trip(flask_client, password):
+    email = random_email()
+    user = User.create(email=email, password=password, activated=True)
+    Session.commit()
+    Session.refresh(user)
+    assert user.check_password(password)
+    assert not user.check_password(password[:-1] + "z")
+    assert not user.check_password(password[:18])
+
+
+def test_legacy_long_password_still_works(flask_client):
+    import bcrypt
+
+    password = "a" * 71 + "ñandú"
+    user = User.create(email=random_email(), activated=True)
+    user.password = bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt(4)).decode()
+    Session.commit()
+    assert user.check_password(password)
+    assert not user.check_password("bad password")
+
+
+@pytest.mark.parametrize(
+    "route", ["login", "register", "activate", "reactivate", "forgot_password", "mfa"]
+)
+@pytest.mark.parametrize("body", [["invalid"], {"email": ["invalid"]}])
+def test_auth_rejects_invalid_json_shapes(flask_client, route, body):
+    response = flask_client.post(f"/api/auth/{route}", json=body)
+    assert response.status_code == 400
+    assert response.json["error"]
+
+
+@pytest.mark.parametrize(
+    "body", [{"password": ["invalid"]}, {"device": 123}, {"device": "x" * 129}]
+)
+def test_auth_rejects_invalid_login_fields(flask_client, body):
+    email = random_email()
+    User.create(email=email, password="password", activated=True)
+    Session.commit()
+    response = flask_client.post(
+        "/api/auth/login", json={"email": email, "password": "password", **body}
+    )
+    assert response.status_code == 400
+    assert response.json["error"]

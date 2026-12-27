@@ -1,9 +1,9 @@
-from flask import request, jsonify
+from flask import jsonify, request
 from flask_cors import cross_origin
 
 from app.db import Session
 from app.log import LOG
-from app.models import OauthToken, ClientUser
+from app.models import ClientUser, OauthToken
 from app.oauth.base import oauth_bp
 
 
@@ -25,6 +25,9 @@ def user_info():
         access_token = request.args.get("access_token")
         from_query_string = access_token is not None
 
+    if not access_token:
+        return jsonify(error="Invalid access token"), 400
+
     oauth_token: OauthToken = OauthToken.get_by(access_token=access_token)
     if not oauth_token:
         return jsonify(error="Invalid access token"), 400
@@ -36,13 +39,17 @@ def user_info():
         )
 
     if oauth_token.is_expired():
-        LOG.d("delete oauth token %s", oauth_token)
+        LOG.d("delete expired oauth token %s", oauth_token.id)
         OauthToken.delete(oauth_token.id)
         Session.commit()
         return jsonify(error="Expired access token"), 400
 
-    client_user = ClientUser.get_or_create(
+    client_user = ClientUser.get_by(
         client_id=oauth_token.client_id, user_id=oauth_token.user_id
     )
+    if not client_user:
+        # A token may outlive the grant, for example after an alias cascade.
+        OauthToken.delete(oauth_token.id, commit=True)
+        return jsonify(error="Invalid access token"), 400
 
     return jsonify(client_user.get_user_info())

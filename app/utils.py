@@ -9,12 +9,17 @@ import time
 from flask_wtf import FlaskForm
 from unidecode import unidecode
 
-from .config import WORDS_FILE_PATH, ALLOWED_REDIRECT_DOMAINS
+from .config import WORDS_FILE_PATH, ALLOWED_REDIRECT_DOMAINS, PAGE_LIMIT
 from .log import LOG
 
 with open(WORDS_FILE_PATH) as f:
     LOG.d("load words file: %s", WORDS_FILE_PATH)
     _words = f.read().split()
+
+
+def valid_page(page: int | None) -> bool:
+    """Keep the SQL offset within the range of a nonnegative signed BIGINT."""
+    return page is not None and 0 <= page <= (2**63 - 1) // PAGE_LIMIT
 
 
 def random_word():

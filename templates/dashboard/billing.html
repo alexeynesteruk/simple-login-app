@@ -22,7 +22,7 @@
           <br />
           The period left in the current subscription isn't taken into account.
           <br />
-          <a href="{{ url_for("dashboard.pricing") }}"
+          <a href="{{ url_for('dashboard.pricing') }}"
              class="btn btn-primary mt-2">Re-subscribe</a>
         </p>
       {% else %}
@@ -87,7 +87,7 @@
     $(".cancel").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "This operation is irreversible, please confirm.",
         buttons: {
           confirm: {

@@ -10,8 +10,8 @@ shim: {
 },
 paths: {
 'core': 'assets/js/core',
-'jquery': 'assets/js/vendors/jquery-3.2.1.min',
-'bootstrap': 'assets/js/vendors/bootstrap.bundle.min',
+'jquery': 'node_modules/jquery/dist/jquery.min',
+'bootstrap': 'node_modules/bootstrap/dist/js/bootstrap.bundle.min',
 'sparkline': 'assets/js/vendors/jquery.sparkline.min',
 'selectize': 'assets/js/vendors/selectize.min',
 'tablesorter': 'assets/js/vendors/jquery.tablesorter.min',

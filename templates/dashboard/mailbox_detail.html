@@ -85,8 +85,7 @@
           The PGP option on SimpleLogin is instead useful for when your mailbox provider isn't encrypted by default like Gmail, Outlook, etc.
         </div>
       {% endif %}
-      <div class="{% if mailbox.is_proton() and not mailbox.pgp_enabled() %}
-         disabled-content{% endif %}">
+      <div class="{% if mailbox.is_proton() and not mailbox.pgp_enabled() %} disabled-content{% endif %}">
         {% if mailbox.pgp_finger_print and not mailbox.disable_pgp and current_user.include_sender_in_reverse_alias and not mailbox.is_proton() %}
 
           <div class="alert alert-info">
@@ -105,9 +104,14 @@
                   <form method="post">
                     {{ csrf_form.csrf_token }}
                     <input type="hidden" name="form-name" value="toggle-pgp">
-                    <label class="custom-switch cursor" style="padding-left: 1rem" data-toggle="tooltip" {% if mailbox.disable_pgp %}
-                       title="Enable PGP" {% else %} title="Disable PGP" {% endif %}>
-                      <input type="checkbox" class="custom-switch-input" name="pgp-enabled" {{ "" if mailbox.disable_pgp else "checked" }}>
+                    <label class="custom-switch cursor"
+                           style="padding-left: 1rem"
+                           data-toggle="tooltip"
+                           {% if mailbox.disable_pgp %} title="Enable PGP" {% else %} title="Disable PGP" {% endif %}>
+                      <input type="checkbox"
+                             class="custom-switch-input"
+                             name="pgp-enabled"
+                             {{ "" if mailbox.disable_pgp else "checked" }}>
                       <span class="custom-switch-indicator"></span>
                     </label>
                   </form>
@@ -136,7 +140,10 @@
                           placeholder="(Drag and drop or paste your pgp public key here)&#10;-----BEGIN PGP PUBLIC KEY BLOCK-----">{{ mailbox.pgp_public_key or "" }}</textarea>
               </div>
               <input type="hidden" name="form-name" value="pgp">
-              <button class="btn btn-primary" name="action" {% if not current_user.is_premium() %}disabled{% endif %} value="save">Save</button>
+              <button class="btn btn-primary"
+                      name="action"
+                      {% if not current_user.is_premium() %}disabled{% endif %}
+                      value="save">Save</button>
               {% if mailbox.pgp_finger_print %}
 
                 <button class="btn btn-danger float-right" name="action" value="remove">Remove</button>
@@ -192,15 +199,19 @@
                       title="Email that has your mailbox as envelope-sender address">seems</em> to come from your
                   mailbox
                   but sent from <em data-toggle="tooltip"
-     title="IP Address that is not known by your mailbox email service">unknown</em>
+                                    title="IP Address that is not known by your mailbox email service">unknown</em>
                   IP address.
                   <br />
                   Only turn off this option if you know what you're doing :).
                 </div>
               </div>
-              <label class="custom-switch cursor mt-2 pl-0" data-toggle="tooltip" {% if mailbox.force_spf %}
-                 title="Disable SPF enforcement" {% else %} title="Enable SPF enforcement" {% endif %}>
-                <input type="checkbox" name="spf-status" class="custom-switch-input" {{ "checked" if mailbox.force_spf else "" }}>
+              <label class="custom-switch cursor mt-2 pl-0"
+                     data-toggle="tooltip"
+                     {% if mailbox.force_spf %} title="Disable SPF enforcement" {% else %} title="Enable SPF enforcement" {% endif %}>
+                <input type="checkbox"
+                       name="spf-status"
+                       class="custom-switch-input"
+                       {{ "checked" if mailbox.force_spf else "" }}>
                 <span class="custom-switch-indicator"></span>
               </label>
             </div>
@@ -248,6 +259,7 @@
   </div>
 {% endblock %}
 {% block script %}
+
   <script src="/static/js/utils/drag-drop-into-text.js"></script>
   <script>
     $(".custom-switch-input").change(function (e) {

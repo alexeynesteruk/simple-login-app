@@ -372,3 +372,16 @@ def test_sudo_verified_link_start_can_trigger_switch_already_linked_user(
         ).user_id
         == attacker_user.id
     )
+
+
+def test_proton_callback_missing_action(flask_client, monkeypatch):
+    with flask_client.session_transaction() as sess:
+        sess[SESSION_STATE_KEY] = "state-123"
+
+    def unexpected_exchange(*args, **kwargs):
+        raise AssertionError("Incomplete session must not start token exchange")
+
+    monkeypatch.setattr("app.auth.views.proton.OAuth2Session", unexpected_exchange)
+    response = flask_client.get(url_for("auth.proton_callback", state="state-123"))
+    assert response.status_code == 302
+    assert response.location == url_for("auth.login")

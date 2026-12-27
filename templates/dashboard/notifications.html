@@ -32,12 +32,12 @@
             <nav aria-label="Notification navigation">
               <ul class="pagination">
                 <li class="page-item mr-1">
-                  <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}" href="{{ url_for('dashboard.notifications_route', page=page-1) }}">
-                    Previous
-                  </a>
+                  <a class="btn btn-outline-primary {% if page == 0 %}disabled{% endif %}"
+                     href="{{ url_for('dashboard.notifications_route', page=page-1) }}">Previous</a>
                 </li>
                 <li class="page-item">
-                  <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}" href="{{ url_for('dashboard.notifications_route', page=page+1) }}">Next</a>
+                  <a class="btn btn-outline-primary {% if last_page %}disabled{% endif %}"
+                     href="{{ url_for('dashboard.notifications_route', page=page+1) }}">Next</a>
                 </li>
               </ul>
             </nav>

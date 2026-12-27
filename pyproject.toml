@@ -15,79 +15,78 @@ dependencies = [
   "flask ~= 3.1.3",
   "flask_login ~= 0.6.3",
   "wtforms ~= 3.3.2",
-  "unidecode ~= 1.1.1",
-  "gunicorn ~= 23.0",
-  "bcrypt ~= 3.2.0",
-  "python-dotenv ~= 0.14.0",
-  "ipython ~= 7.31.1",
+  "unidecode ~= 1.4.0",
+  "gunicorn ~= 27.0.1",
+  "bcrypt ~= 5.1.0",
+  "python-dotenv ~= 1.2.5",
+  "ipython ~= 9.19.1",
   "sqlalchemy_utils ~= 0.43.0",
-  "pymysql ~= 1.1.0",
-  "sentry_sdk ~= 2.20.0",
+  "pymysql ~= 1.2.4",
+  "sentry_sdk ~= 3.1.0",
   "blinker ~= 1.9.0",
   "arrow ~= 1.4.0",
   "Flask-WTF ~= 1.3.0",
-  "boto3 ~= 1.35.37",
+  "boto3 ~= 1.45.8",
   "Flask-Migrate ~= 4.1.0",
-  # 2.2.1 breaks flask_admin.contrib.sqla when flask_sqlalchemy is not installed (T_SESSION ImportError)
-  "flask_admin >= 2.2.0, != 2.2.1, < 2.3",
+  "flask_admin ~= 2.2.1",
+  # Required by the Flask-Admin SQLAlchemy adapter at import time.
+  "Flask-SQLAlchemy ~= 3.1.1",
   "flask-cors ~= 6.0.5",
-  "watchtower ~= 0.8.0",
-  "jwcrypto ~= 0.8",
+  "jwcrypto ~= 1.6.4",
   "yacron~=0.19.0",
   "flask-debugtoolbar ~= 0.16.0",
-  "requests_oauthlib ~= 1.3.0",
-  "pyopenssl ~= 19.1.0",
-  "aiosmtpd ~= 1.2",
-  "dnspython ~= 2.7.0",
-  "coloredlogs ~= 14.0",
-  "pycryptodome ~= 3.9.8",
+  "requests_oauthlib ~= 2.0.0",
+  "pyopenssl ~= 26.5.1",
+  "aiosmtpd ~= 1.4.6",
+  "dnspython ~= 2.9.2",
+  "coloredlogs ~= 15.0.1",
+  "pycryptodome ~= 4.8.1",
   "phpserialize ~= 1.3",
-  "dkimpy == 1.0.5",
-  "pyotp ~= 2.4.0",
+  "dkimpy ~= 1.1.8",
+  "pyotp ~= 2.12.5",
   "flask_profiler ~= 1.8.1",
   "facebook-sdk ~= 3.1.0",
   "google-api-python-client >= 2.100, < 3",
   "google-auth-httplib2 >= 0.2.0, < 1.0",
-  "cachetools >= 5.0, < 6",
-  "python-gnupg ~= 0.4.6",
-  "webauthn ~= 0.4.7",
+  "cachetools ~= 8.0.5",
+  "python-gnupg ~= 0.5.7",
+  "webauthn ~= 3.1.0",
+  "cbor2 ~= 6.3.0",
 
-  # Git dependency until pyspf creates a new release
-  #"pyspf @ git+https://github.com/sdgathman/pyspf.git@665a6df079485a9824be0829e7d71088453db7f6",
   "pyspf ~= 2.0.14",
 
   "Flask-Limiter ~= 4.1.1",
-  "memory_profiler ~= 0.57.0",
-  "gevent ~= 24.11.1",
-  "email-validator ~= 2.2.0",
-  "PGPy == 0.5.4",
+  "memory_profiler ~= 0.61.0",
+  "gevent ~= 26.9.0",
+  "email-validator ~= 2.4.0",
+  "PGPy ~= 0.6.0",
   "coinbase-commerce ~= 1.0.1",
-  "requests ~= 2.25.1",
-  "newrelic ~= 8.8.0",
+  "requests ~= 2.34.2",
+  "newrelic ~= 14.5.0",
   "flanker ~= 0.9.11",
-  "pyre2 ~= 0.3.6",
-  "tldextract ~= 3.1.2",
-  "twilio ~= 7.3.2",
-  "Deprecated ~= 1.2.13",
+  "pyre2 ~= 0.3.14",
+  "tldextract ~= 5.4.0",
+  "twilio ~= 9.14.1",
+  "PyJWT >= 2.10, < 3",
+  "Deprecated ~= 3.0.1",
   "MarkupSafe ~= 3.0.4",
-  "cryptography ~= 37.0.1",
-  "SQLAlchemy ~= 2.1.9",
-  "redis==5.2.1",
-  "newrelic-telemetry-sdk ~= 0.5.0",
-  "aiospamc == 0.10",
+  "cryptography ~= 51.0.1",
+  "SQLAlchemy ~= 2.1.10",
+  "redis ~= 8.2.1",
+  "newrelic-telemetry-sdk ~= 0.9.0",
+  "aiospamc ~= 1.3.1",
   "itsdangerous ~= 2.2.0",
   "werkzeug ~= 3.1.9",
   "alembic ~= 1.20.1",
   "limits ~= 5.8.0",
   "strictyaml ~= 1.7.3",
 
-  "sl-pgp",
+  "sl-pgp == 0.2.0",
   # Prometheus exposition. Imported lazily, inside the backend, so nothing loads
-  # it unless "prometheus" is listed in METRICS_BACKENDS. See docs/metrics.md.
-  "prometheus-client ~= 0.26.0",
-  # Runtime of the generated event code (app/events/generated, "Protobuf Python
-  # Version: 5.27.0"): needs protobuf >= 5.27 within major version 5
-  "protobuf ~= 5.27",
+  # it unless "prometheus" is listed in METRICS_BACKENDS. See example.env.
+  "prometheus-client ~= 0.27.0",
+  # Match the generated event code in app/events/generated.
+  "protobuf >= 7.35.1, < 8",
 ]
 
 [tool.pytest.ini_options]
@@ -122,6 +121,8 @@ exclude = '''
 [tool.ruff]
 exclude = [".venv", "migrations", "app/events/generated"]
 [tool.ruff.lint]
+# Keep the checks used by the original Ruff hook across default changes.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.djlint]
 indent = 2
@@ -135,28 +136,27 @@ blank_line_after_tag = "if,for,include,load,extends,block,endcall"
 # H021: Avoid inline styles
 # H025: Tag seems to be orphan (it messes up with indicators on strings such as <email@example.com>)
 # H030: Consider adding a meta description | False positive on template
-# H031: Consider adding meta keywords
 # T003: Endblock should have a name
 # J004: (Jinja) Static urls should follow {{ url_for('static'..) }} pattern
 # J018: (Jinja) Internal links should use the {{ url_for() ... }} pattern. | Some false positives
 # T001: Variables should be wrapped in a single whitespace. | Messes up with comments
-ignore = "H006,H013,H016,H017,H019,H021,H025,H030,H031,T003,J004,J018,T001"
+ignore = "H006,H013,H016,H017,H019,H021,H025,H030,T003,J004,J018,T001"
 
 [tool.uv]
 # Declare sl-pgp-rs dependency link so uv can find it
 find-links = [
-  "https://github.com/simple-login/sl-pgp-rs/releases/download/0.1.1/index.html",
+  "https://github.com/simple-login/sl-pgp-rs/releases/download/0.2.0/index.html",
 ]
 
 [dependency-groups]
 dev = [
   "pytest ~= 9.2.0",
   "pytest-cov ~= 7.1.0",
-  "pre-commit ~= 4.1.0",
-  "black ~= 22.12.0",
-  "djlint==1.35.3",
-  "pylint ~= 2.14.4",
-  "ruff ~= 0.1.5",
+  "pre-commit ~= 4.7.0",
+  "black ~= 26.12.0",
+  "djlint ~= 1.54.19",
+  "pylint ~= 4.2.1",
+  "ruff ~= 0.17.8",
 ]
 
 [build-system]

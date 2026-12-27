@@ -1,8 +1,19 @@
+import pytest
 from flask import url_for
 
 from app.db import Session
 from app.models import Notification
 from tests.api.utils import get_new_user_and_api_key
+
+
+@pytest.mark.parametrize("page", [None, -1, "invalid", 2**63])
+def test_get_notifications_rejects_invalid_pages(flask_client, page):
+    _, api_key = get_new_user_and_api_key()
+    response = flask_client.get(
+        url_for("api.get_notifications", page=page),
+        headers={"Authentication": api_key.code},
+    )
+    assert response.status_code == 400
 
 
 def test_get_notifications(flask_client):

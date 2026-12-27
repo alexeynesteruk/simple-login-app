@@ -1,4 +1,4 @@
-<script src="/static/js/index.js?v=1"></script>
+<script src="/static/js/index.js?v=2"></script>
 <script>
   function confirmDeleteAlias() {
       let that = $(this);
@@ -7,7 +7,7 @@
 
       let userAliasDeleteAction = "{{ current_user.alias_delete_action.name }}";
       let title = `Delete ${alias}`;
-      let message = `Maybe you want to disable the alias instead? Please note once deleted, it <b>can't</b> be restored.`;
+      let message = `Maybe you want to disable the alias instead? Please note once deleted, it can't be restored.`;
       let buttonText = "Delete it, I don't need it anymore";
 
       if (userAliasDeleteAction === "{{ UserAliasDeleteAction.MoveToTrash.name }}") {
@@ -17,16 +17,17 @@
       }
 
       if (aliasDomainTrashUrl !== undefined) {
-          message = `Maybe you want to disable the alias instead? When it's deleted, it's moved to the domain
-          <a href="${aliasDomainTrashUrl}">trash</a>`;
+          const link = document.createElement("a");
+          link.href = aliasDomainTrashUrl;
+          link.textContent = "trash";
+          message = document.createDocumentFragment();
+          message.append("Maybe you want to disable the alias instead? When it's deleted, it's moved to the domain ", link);
       }
 
-      bootbox.dialog({
+      showDialog({
           title: title,
           message: message,
           size: 'large',
-          onEscape: true,
-          backdrop: true,
           buttons: {
               disable: {
                   label: 'Disable it',

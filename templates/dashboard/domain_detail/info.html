@@ -12,9 +12,12 @@
     <form method="post">
       {{ csrf_form.csrf_token }}
       <input type="hidden" name="form-name" value="switch-catch-all">
-      <label class="custom-switch cursor mt-2 pl-0" data-toggle="tooltip" {% if custom_domain.catch_all %}
-         title="Disable catch-all" {% else %} title="Enable catch-all" {% endif %}>
-        <input type="checkbox" class="custom-switch-input" {{ "checked" if custom_domain.catch_all else "" }}>
+      <label class="custom-switch cursor mt-2 pl-0"
+             data-toggle="tooltip"
+             {% if custom_domain.catch_all %} title="Disable catch-all" {% else %} title="Enable catch-all" {% endif %}>
+        <input type="checkbox"
+               class="custom-switch-input"
+               {{ "checked" if custom_domain.catch_all else "" }}>
         <span class="custom-switch-indicator"></span>
         <spam class="ml-2">
         Catch All
@@ -34,8 +37,7 @@
       .
     </div>
   </div>
-  <div class="{% if not custom_domain.catch_all %}
-     disabled-content{% endif %}">
+  <div class="{% if not custom_domain.catch_all %} disabled-content{% endif %}">
     <div>
       Auto-created aliases are automatically owned by the following mailboxes
       <i class="fe fe-corner-right-down"></i>
@@ -55,7 +57,8 @@
                   name="mailbox_ids">
             {% for mailbox in mailboxes %}
 
-              <option value="{{ mailbox.id }}" {% if mailbox in domain_mailboxes %}selected{% endif %}>{{ mailbox.email }}</option>
+              <option value="{{ mailbox.id }}"
+                      {% if mailbox in domain_mailboxes %}selected{% endif %}>{{ mailbox.email }}</option>
             {% endfor %}
           </select>
         </div>
@@ -99,9 +102,12 @@
       <input type="hidden"
              name="form-name"
              value="switch-random-prefix-generation">
-      <label class="custom-switch cursor mt-2 pl-0" data-toggle="tooltip" {% if custom_domain.random_prefix_generation %}
-         title="Disable random prefix generation" {% else %} title="Enable random prefix generation" {% endif %}>
-        <input type="checkbox" class="custom-switch-input" {{ "checked" if custom_domain.random_prefix_generation else "" }}>
+      <label class="custom-switch cursor mt-2 pl-0"
+             data-toggle="tooltip"
+             {% if custom_domain.random_prefix_generation %} title="Disable random prefix generation" {% else %} title="Enable random prefix generation" {% endif %}>
+        <input type="checkbox"
+               class="custom-switch-input"
+               {{ "checked" if custom_domain.random_prefix_generation else "" }}>
         <span class="custom-switch-indicator"></span>
       </label>
     </form>
@@ -153,8 +159,8 @@
     $(".delete-custom-domain").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
-        message: "All aliases associated with <b>{{ custom_domain.domain }}</b> will be also deleted. <br />" +
+      showDialog({
+        message: "All aliases associated with " + {{ custom_domain.domain | tojson }} + " will also be deleted. " +
           "This operation is not reversible, please confirm.",
         buttons: {
           confirm: {

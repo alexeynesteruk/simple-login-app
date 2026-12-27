@@ -1,13 +1,13 @@
-from flask import request, jsonify
+from flask import jsonify, request
 from flask_cors import cross_origin
 
 from app.db import Session
 from app.jose_utils import make_id_token
 from app.log import LOG
-from app.models import Client, AuthorizationCode, OauthToken, ClientUser
+from app.models import AuthorizationCode, Client, ClientUser, OauthToken
 from app.oauth.base import oauth_bp
 from app.oauth.views.authorize import generate_access_token
-from app.oauth_models import Scope, get_response_types_from_str, ResponseType
+from app.oauth_models import ResponseType, Scope, get_response_types_from_str
 
 
 @oauth_bp.route("/token", methods=["POST", "GET"])
@@ -44,7 +44,14 @@ def token():
     if grant_type != "authorization_code":
         return jsonify(error="grant_type must be authorization_code"), 400
 
-    auth_code: AuthorizationCode = AuthorizationCode.filter_by(code=code).first()
+    # Serialize exchanges for this code through its deletion and commit.
+    # Avoid locking the eagerly joined user and client along with the code.
+    auth_code = (
+        AuthorizationCode.filter_by(code=code)
+        .enable_eagerloads(False)
+        .with_for_update()
+        .first()
+    )
     if not auth_code:
         return jsonify(error="no such authorization code"), 400
     elif auth_code.is_expired():
@@ -56,20 +63,12 @@ def token():
     if auth_code.client_id != client.id:
         return jsonify(error="are you sure this code belongs to you?"), 400
 
-    LOG.d("Create Oauth token for user %s, client %s", auth_code.user, auth_code.client)
-
-    # Create token
-    oauth_token = OauthToken.create(
-        client_id=auth_code.client_id,
-        user_id=auth_code.user_id,
-        scope=auth_code.scope,
-        redirect_uri=auth_code.redirect_uri,
-        access_token=generate_access_token(),
-        response_type=auth_code.response_type,
-    )
-
-    client_user: ClientUser = ClientUser.get_by(
-        client_id=auth_code.client_id, user_id=auth_code.user_id
+    # A locking read sees the current grant even if the initial client
+    # lookup started a MySQL repeatable-read snapshot before revocation.
+    client_user = (
+        ClientUser.filter_by(client_id=client.id, user_id=auth_code.user_id)
+        .with_for_update(read=True)
+        .first()
     )
     if not client_user:
         # the user has removed the link with this client: the identity does not exist anymore
@@ -82,6 +81,16 @@ def token():
             auth_code.user_id,
         )
         return jsonify(error="the authorization has been revoked"), 400
+
+    LOG.d("Create OAuth token for user %s, client %s", auth_code.user_id, client.id)
+    oauth_token = OauthToken.create(
+        client_id=auth_code.client_id,
+        user_id=auth_code.user_id,
+        scope=auth_code.scope,
+        redirect_uri=auth_code.redirect_uri,
+        access_token=generate_access_token(),
+        response_type=auth_code.response_type,
+    )
 
     user_data = client_user.get_user_info()
 

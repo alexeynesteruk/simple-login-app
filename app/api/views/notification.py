@@ -6,6 +6,7 @@ from app.api.base import api_bp, require_api_auth
 from app.config import PAGE_LIMIT
 from app.db import Session
 from app.models import Notification
+from app.utils import valid_page
 
 
 @api_bp.route("/notifications", methods=["GET"])
@@ -27,14 +28,15 @@ def get_notifications():
         - created_at
     """
     user = g.user
-    try:
-        page = int(request.args.get("page"))
-    except (ValueError, TypeError):
-        return jsonify(error="page must be provided in request query"), 400
+    page = request.args.get("page", type=int)
+    if not valid_page(page):
+        return jsonify(error="Provide a valid nonnegative page"), 400
 
     notifications = (
         Notification.filter_by(user_id=user.id)
-        .order_by(Notification.read, Notification.created_at.desc())
+        .order_by(
+            Notification.read, Notification.created_at.desc(), Notification.id.desc()
+        )
         .limit(PAGE_LIMIT + 1)  # load a record more to know whether there's more
         .offset(page * PAGE_LIMIT)
         .all()

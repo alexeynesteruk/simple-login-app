@@ -5,7 +5,6 @@ from flask_login import login_required, current_user
 
 from app import parallel_limiter
 from app.alias_mailbox_utils import has_usable_default_mailbox
-from app.api.alias_validation import valid_alias_page
 from app.api.serializer import get_alias_infos_with_pagination_v3, get_alias_info_v3
 from app.config import ALIAS_LIMIT, PAGE_LIMIT
 from app.contact_utils import contact_toggle_block
@@ -22,7 +21,7 @@ from app.models import (
     Contact,
     UserAliasDeleteAction,
 )
-from app.utils import CSRFValidationForm
+from app.utils import CSRFValidationForm, valid_page
 
 
 @dataclass
@@ -74,7 +73,7 @@ def index():
     alias_filter = request.args.get("filter") or ""
 
     page = request.args.get("page", type=int)
-    if not valid_alias_page(page):
+    if not valid_page(page):
         page = 0
 
     highlight_alias_id = None

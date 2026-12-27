@@ -1,0 +1,58 @@
+# SimpleLogin upstream review, December 27, 2026
+
+The comparison starts at fork commit `69ff9754` and ends at
+[upstream master at 3e41a968](https://github.com/simple-login/app/commit/3e41a968).
+The common ancestor was `b946e9ff`. Git counted 104 fork-only commits and
+18 upstream-only commits. The changes below are ports. A later Git merge
+will still see the original commits as upstream-only.
+
+The fork had one branch and no open pull requests. Upstream had 78 branch
+heads and 65 open pull requests at review time.
+
+## Included from upstream master
+
+| Change | Source | Fork behavior |
+| --- | --- | --- |
+| Contact searches | [#2922](https://github.com/simple-login/app/pull/2922) | Filter before counting messages. Keep MySQL case-insensitive searches and break timestamp ties by log ID so a contact appears once. |
+| Contact creation limit | [#2923](https://github.com/simple-login/app/pull/2923) | The API and dashboard share a budget of 100 attempts per user every six hours. Set `CONTACT_CREATION_LIMIT` to override it. |
+| Monitoring | [#2924](https://github.com/simple-login/app/pull/2924), [#2925](https://github.com/simple-login/app/pull/2925) | Export signing key expiry and choose collectors with `MONITOR_*`. Keep MySQL connection counts. UpCloud reporting requires explicit opt-in. |
+| Domain cleanup | [#2933](https://github.com/simple-login/app/pull/2933) | Audit automatic domain deletion and MX deactivation. Preserve the fork's DKIM and DMARC checks. |
+| Mail loops | [#2934](https://github.com/simple-login/app/pull/2934) | Treat equivalent sender addresses as a potential loop. |
+| Mobile sign-in | [#2937](https://github.com/simple-login/app/pull/2937) | Preserve the empty host in `auth.simplelogin:///` redirects. |
+| Alias quota | [#2926](https://github.com/simple-login/app/pull/2926) | Warn only when the domain would otherwise create the alias. |
+| Pricing | [#2930](https://github.com/simple-login/app/pull/2930) | Remove an expired 2024 promotion and its broken timestamp comparison. |
+
+## Additional fixes
+
+- [#2939](https://github.com/simple-login/app/pull/2939) checks both the state and the action before a Proton token exchange.
+- [#2941](https://github.com/simple-login/app/pull/2941) honors explicit false values of `NOT_SEND_EMAIL`. Check this setting before rolling out.
+- [#2927](https://github.com/simple-login/app/pull/2927), closed upstream, identified a race in scheduled deletions. The fork rechecks the due date under a MySQL row lock before deleting each account.
+
+## Candidates for later review
+
+1. [#2938](https://github.com/simple-login/app/pull/2938) could simplify new installations by generating missing keys. Adapt the DNS output to `DKIM_SELECTOR` and test partial key pairs, file permissions and repeated runs before using it. Existing deployments already have keys.
+2. [#2597](https://github.com/simple-login/app/pull/2597) adds a broader dark theme. Check the updated dashboard, dialogs and login pages at desktop and mobile sizes before carrying the stylesheet.
+3. [#2932](https://github.com/simple-login/app/pull/2932) targets idle worker overhead. Measure idle transactions on MySQL before changing session cleanup. Keep the MySQL migration chain separate from PostgreSQL fixes such as [#2929](https://github.com/simple-login/app/pull/2929).
+
+## Branches worth tracking
+
+| Upstream branch at review | Recommendation |
+| --- | --- |
+| [Grafana dashboards and alert generation](https://github.com/simple-login/app/commit/3cf77897) | The most useful branch for operations if Grafana is in use. Reuse the mail, queue and version panels. Replace the hard-coded Mimir data source, Proton environment and UpCloud job labels. Use MySQL connection metrics in place of PgDog panels. |
+| [email-log-purge-hourly](https://github.com/simple-login/app/commit/2ca01e50) | Consider an hourly email-log task if the daily cleanup causes a load spike. Keep this fork’s MySQL ordered batch deletes. The branch uses PostgreSQL statement timeouts and changes the schedule for other cleanup work too. |
+| [perf/mailbox-domain-index](https://github.com/simple-login/app/commit/d26293b2) and [contact indexes](https://github.com/simple-login/app/commit/49771e5b) | Already covered by the MySQL baseline. Check `ix_mailbox_verified_email_domain`, `ix_contact_user_id_id` and `ix_domain_deleted_alias_email` before considering changes. |
+| [S3 IAM role support](https://github.com/simple-login/app/commit/57b0f29d) and [quarantine ownership on transfer](https://github.com/simple-login/app/commit/3ada906a) | Both behaviors already exist in the fork. |
+
+The fork also already carries sender blocklists, Redis socket support, configurable DKIM selectors, the alias detail page, optional pricing and login footer settings. Its mail handler preserves automatic-response headers and rewrites message IDs in replies, covering [#2862](https://github.com/simple-login/app/pull/2862) and [#2866](https://github.com/simple-login/app/pull/2866).
+
+## Upgrade checks
+
+Follow the [schema change procedure](fork-and-deployment.md#subsequent-releases).
+Review mail settings, backups and the migration before replacing services.
+
+- Revision `14fd8b2a0c73` gives OAuth identifiers, registered redirects, partner IDs and selected tokens exact comparisons, including trailing spaces. Event and abuse archive payloads use MySQL `MEDIUMBLOB`. Allow time for table changes. Downgrading to `BLOB` cannot preserve payloads over 65,535 bytes.
+- `NOT_SEND_EMAIL=true`, `1`, `yes`, `on` or an empty value suppresses delivery. **False, 0, no, off or an unset variable enables delivery.** Invalid values stop startup.
+- Configure writable, persistent `SAVE_UNSENT_DIR` storage shared by the handler and retry job, or use `UNSENT_EMAIL_STORAGE=s3` with working job processing. When SMTP handoff and retry storage both fail, the handler asks Postfix to retry with 421. A retry covers the entire envelope and can repeat a successful recipient's delivery.
+- Pending API logins using an old MFA key must restart after the upgrade. New MFA keys expire after five minutes. Existing API keys are unaffected.
+- Users should reload any open security-key prompts after upgrading. New challenges last two minutes. Stored credentials retain their existing format. New passwords over 72 normalized UTF-8 bytes use Werkzeug PBKDF2-SHA256. Existing bcrypt passwords remain valid. An older application image will not recognize newly stored PBKDF2 passwords.
+- Rebuild static assets with `npm ci` in `static/` with install scripts enabled. The install builds the browser Sentry bundle. Bootstrap 4 and jQuery 3 remain paired with the existing dashboard markup. A Bootstrap 5 migration requires updating the Tabler components and their data attributes.

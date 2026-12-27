@@ -37,11 +37,15 @@ completed that import.
 
 ## Syncing with upstream
 
+Read the [December 27 review and upgrade checks](upstream-review.md) before
+releasing the changes after `f19d65bc0c84`. This update includes a schema
+migration and a change to how email suppression is configured.
+
 ```bash
 git remote add upstream https://github.com/simple-login/app.git   # once
 git fetch upstream master
-git merge --ff-only upstream/master   # or a regular merge once diverged
-git push origin main
+git log --left-right --oneline HEAD...upstream/master
+git diff --stat HEAD...upstream/master
 ```
 
 The December 11 sync included 24 upstream PRs. Review future merges for

@@ -89,8 +89,8 @@ docker exec -it sl-app python shell.py
 3) Finally copy and run this below script:
 
 ```python
-"""This ad-hoc script is to be run when upgrading from 1.0.5 to 2.0.0
-"""
+"""This ad-hoc script is to be run when upgrading from 1.0.5 to 2.0.0"""
+
 from app.extensions import db
 from app.log import LOG
 from app.models import Mailbox, Alias, User

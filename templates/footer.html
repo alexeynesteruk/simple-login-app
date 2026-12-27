@@ -28,11 +28,11 @@
         <h3 class="h4 text-white">Developer</h3>
         <ul class="list-group list-group-transparent list-group-white list-group-flush list-group-borderless mb-0 footer-list-group">
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://simplelogin.io/developer">Sign in with SimpleLogin</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://github.com/simple-login/app">
               GitHub
               <img src="https://img.shields.io/github/stars/simple-login/app?style=social"
@@ -40,7 +40,7 @@
             </a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://status.simplelogin.io/">Status</a>
           </li>
         </ul>
@@ -74,15 +74,15 @@
         <h3 class="h4 text-white">Resources</h3>
         <ul class="list-group list-group-transparent list-group-white list-group-flush list-group-borderless mb-0 footer-list-group">
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://simplelogin.io/terms/">Terms</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://simplelogin.io/privacy/">Privacy</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://simplelogin.io/security/">Security</a>
           </li>
           <li>
@@ -90,11 +90,11 @@
                href='https://simplelogin.io/faq'>FAQ</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://simplelogin.io/docs/">Documentation</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                href="https://github.com/simple-login/app/discussions">Forum</a>
           </li>
         </ul>
@@ -103,24 +103,24 @@
         <h3 class="h4 text-white">Downloads</h3>
         <ul class="list-group list-group-transparent list-group-white list-group-flush list-group-borderless mb-0 footer-list-group">
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://chrome.google.com/webstore/detail/dphilobhebphkdjbpfohgikllaljmgbn">Chrome Extension</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://addons.mozilla.org/firefox/addon/simplelogin/">Firefox Add-on</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://microsoftedge.microsoft.com/addons/detail/simpleloginreceive-sen/diacfpipniklenphgljfkmhinphjlfff">
               Edge Add-on
             </a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://apps.apple.com/app/id6475835429">
               Safari
@@ -128,7 +128,7 @@
             </a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://apps.apple.com/app/id1494359858">
               iOS
@@ -136,12 +136,12 @@
             </a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://play.google.com/store/apps/details?id=io.simplelogin.android">Android (Play Store)</a>
           </li>
           <li>
-            <a class="list-group-item text-white footer-item "
+            <a class="list-group-item text-white footer-item"
                rel="noopener noreferrer"
                href="https://f-droid.org/en/packages/io.simplelogin.android.fdroid/">Android (F-Droid)</a>
           </li>
@@ -179,22 +179,20 @@
 <!-- ========== END FOOTER ========== -->
 <script>
   function startIntro() {
-    introJs().setOption('showProgress', true).start();
-    introJs().start();
+    introJs.tour().setOption('showProgress', true).start();
   }
 </script>
-<script src="{{ url_for('static', filename='node_modules/vue/dist/vue.min.js') }}"></script>
+<script src="{{ url_for('static', filename='node_modules/vue/dist/vue.global.prod.js') }}"></script>
 <script>
-  var app = new Vue({
-    el: '#notification-app',
-    delimiters: ["[[", "]]"], // necessary to avoid conflict with jinja
-    data: {
+  Vue.createApp({
+    compilerOptions: { delimiters: ["[[", "]]"] },
+    data: () => ({
       notifications: [],
-      page: 0,
-      loading: true,
+      page: -1,
+      loading: false,
       canLoadMore: false,
       showNotification: false,
-    },
+    }),
     computed: {
       has_non_read_notification: function () {
         for (let i = 0; i < this.notifications.length; i++) {
@@ -204,58 +202,45 @@
       }
     },
     methods: {
-      markAsRead: async function (notification) {
+      async markAsRead(notification) {
         notification.read = true;
-        let res = await fetch(`/api/notifications/${notification.id}/read`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-              '{{HEADER_ALLOW_API_COOKIES}}': 'allow'
-          }
-        });
-
-        if (!res.ok) {
-          toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
+        try {
+          const res = await fetch(`/api/notifications/${notification.id}/read`, {
+            method: "POST",
+            headers: { '{{HEADER_ALLOW_API_COOKIES}}': 'allow' }
+          });
+          if (!res.ok) throw new Error("Mark as read failed");
+        } catch {
+          notification.read = false;
+          toastr.error("Could not mark this notification as read. Please try again.");
         }
       },
 
-      loadMore: async function () {
-        let that = this;
-        that.page += 1;
-
-        let res = await fetch(`/api/notifications?page=${that.page}`, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-              '{{HEADER_ALLOW_API_COOKIES}}': 'allow'
-          }
-        });
-        if (res.ok) {
-          let json = await res.json();
-          that.canLoadMore = json.more;
-          that.notifications = that.notifications.concat(json.notifications);
+      async loadMore() {
+        if (this.loading) return;
+        this.loading = true;
+        const page = this.page + 1;
+        try {
+          const res = await fetch(`/api/notifications?page=${page}`, {
+            headers: { '{{HEADER_ALLOW_API_COOKIES}}': 'allow' }
+          });
+          if (!res.ok) throw new Error("Notification request failed");
+          const json = await res.json();
+          const known = new Set(this.notifications.map(item => item.id));
+          this.notifications.push(...json.notifications.filter(item => !known.has(item.id)));
+          this.page = page;
+          this.canLoadMore = json.more;
+          this.showNotification = this.notifications.length > 0;
+        } catch {
+          if (this.showNotification) toastr.error("Could not load notifications. Please try again.");
+        } finally {
+          this.loading = false;
         }
       }
-
     },
-    async mounted() {
+    mounted() {
       Object.freeze(Object.prototype);
-      let that = this;
-      let res = await fetch(`/api/notifications?page=${that.page}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-            '{{HEADER_ALLOW_API_COOKIES}}': 'allow'
-        }
-      });
-      if (res.ok) {
-        let json = await res.json();
-        that.notifications = json.notifications;
-        that.loading = false;
-        that.canLoadMore = json.more
-        if (that.notifications.length > 0)
-          that.showNotification = true;
-      }
+      this.loadMore();
     }
-  })
+  }).mount('#notification-app');
 </script>

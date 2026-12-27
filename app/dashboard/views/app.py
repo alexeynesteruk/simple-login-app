@@ -1,7 +1,8 @@
-from flask import render_template, request, flash, redirect
-from flask_login import login_required, current_user
+from flask import flash, redirect, render_template, request
+from flask_login import current_user, login_required
 from sqlalchemy.orm import joinedload
 
+from app.alias_utils import revoke_client_user
 from app.dashboard.base import dashboard_bp
 from app.db import Session
 from app.models import (
@@ -35,7 +36,7 @@ def app_route():
             return redirect(request.url)
 
         client = client_user.client
-        ClientUser.delete(client_user_id)
+        revoke_client_user(client_user)
         Session.commit()
 
         flash(f"Link with {client.name}  has been removed", "success")

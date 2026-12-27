@@ -173,7 +173,11 @@ $(".mailbox-select").multipleSelect().each(function () {
             toastr.error("Could not save the mailboxes. Please refresh and try again.");
           }
         }
-        if (!pending) select.multipleSelect("setSelects", saved, true);
+        if (!pending) {
+          // The plugin skips updates if its internal selection already matches.
+          // Keep the native select in sync even after a programmatic change.
+          select.val(saved).multipleSelect("setSelects", saved, "value", true);
+        }
       }
     } finally {
       saving = false;
@@ -215,13 +219,12 @@ function handleDisplayNameBlur(aliasId) {
 }
 
 if (document.getElementById('filter-app')) {
-  new Vue({
-    el: '#filter-app',
-    delimiters: ["[[", "]]"], // necessary to avoid conflict with jinja
-    data: {
+  Vue.createApp({
+    compilerOptions: { delimiters: ["[[", "]]"] },
+    data: () => ({
       showFilter: false,
       showStats: false
-    },
+    }),
     methods: {
       async toggleFilter() {
         let that = this;
@@ -242,5 +245,5 @@ if (document.getElementById('filter-app')) {
       if (store.get("showStats"))
         this.showStats = true;
     }
-  });
+  }).mount('#filter-app');
 }

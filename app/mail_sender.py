@@ -8,6 +8,7 @@ import random
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from email.message import Message
 from io import BytesIO
 from functools import wraps
@@ -16,7 +17,7 @@ from typing import Optional, Dict, List, Callable
 
 import sentry_sdk
 import time
-from attr import dataclass
+from attr import dataclass, field
 
 from app import config, metrics, s3
 from app.email import headers
@@ -31,11 +32,13 @@ class SendRequest:
     envelope_from: str
     envelope_to: str
     msg: Message
-    mail_options: Dict = {}
-    rcpt_options: Dict = {}
+    mail_options: Dict = field(factory=dict)
+    rcpt_options: Dict = field(factory=dict)
     is_forward: bool = False
     ignore_smtp_errors: bool = False
     retries: int = 0
+    # Transient result of this submission, never restored from a saved message.
+    queued_for_retry: bool = field(default=False, init=False)
 
     def to_bytes(self) -> bytes:
         serialized_message = message_to_bytes(self.msg)
@@ -76,6 +79,7 @@ class SendRequest:
         )
         file_path = os.path.join(config.SAVE_UNSENT_DIR, file_name)
         self.save_request_to_file(file_path)
+        self.queued_for_retry = True
 
     def save_request_to_s3_and_enqueue(self, prefix: str = "DeliveryFail") -> None:
         # Imported here: the job module imports this one.
@@ -88,11 +92,10 @@ class SendRequest:
         try:
             s3.upload_raw(key, BytesIO(self.to_bytes()))
             SendUnsentEmailJob(key, 1).store_job_in_independent_session()
+            self.queued_for_retry = True
             LOG.i(f"Stored unsent message {key} and enqueued its resend job")
         except Exception:
-            LOG.e(
-                f"Could not store unsent message {key} in S3 and enqueue it, dropping it"
-            )
+            LOG.e(f"Could not store unsent message {key} in S3 and enqueue it")
             sentry_sdk.capture_exception()
 
     def save_request_to_file(self, file_path: str):
@@ -131,10 +134,11 @@ class MailSender:
         def wrapper(*args, **kwargs):
             self.purge_stored_emails()
             self.store_emails_instead_of_sending()
-            result = fn(*args, **kwargs)
-            self.purge_stored_emails()
-            self.store_emails_instead_of_sending(False)
-            return result
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                self.purge_stored_emails()
+                self.store_emails_instead_of_sending(False)
 
         return wrapper
 
@@ -143,6 +147,7 @@ class MailSender:
 
     def send(self, send_request: SendRequest, retries: int = 2) -> bool:
         """replace smtp.sendmail"""
+        send_request.queued_for_retry = False
         if self._store_emails:
             self._emails_sent.append(send_request)
         if config.NOT_SEND_EMAIL:
@@ -190,7 +195,7 @@ class MailSender:
                 metrics.record_metric("Custom/smtp_sending_time", time.time() - start)
         if retries > 0:
             LOG.warning(
-                f"Retrying sending email due to error. {retries} retries left. Will wait {0.3*retries} seconds."
+                f"Retrying sending email due to error. {retries} retries left. Will wait {0.3 * retries} seconds."
             )
             time.sleep(0.3 * retries)
             return self._send_to_smtp(send_request, retries - 1)
@@ -201,7 +206,11 @@ class MailSender:
             if config.UNSENT_EMAIL_STORAGE == "s3":
                 send_request.save_request_to_s3_and_enqueue()
             elif config.SAVE_UNSENT_DIR:
-                send_request.save_request_to_unsent_dir()
+                try:
+                    send_request.save_request_to_unsent_dir()
+                except OSError:
+                    LOG.e("Could not save unsent message to disk", exc_info=True)
+                    sentry_sdk.capture_exception()
             return False
 
     def __send_to_server(
@@ -215,8 +224,12 @@ class MailSender:
         else:
             server_host = server_split[0]
             server_port = server_split[1]
-        with SMTP(
-            host=server_host, port=server_port, timeout=config.POSTFIX_CONNECT_TIMEOUT
+        with closing(
+            SMTP(
+                host=server_host,
+                port=server_port,
+                timeout=config.POSTFIX_CONNECT_TIMEOUT,
+            )
         ) as smtp:
             smtp.sock.settimeout(config.POSTFIX_TIMEOUT)
 
@@ -246,6 +259,12 @@ class MailSender:
                 send_request.mail_options,
                 send_request.rcpt_options,
             )
+            # DATA has already been accepted. A QUIT failure must not trigger
+            # another delivery through a backup relay or the retry queue.
+            try:
+                smtp.quit()
+            except (SMTPException, OSError) as e:
+                LOG.w(f"SMTP QUIT failed after message acceptance: {e}")
         LOG.d(
             f"Email sent using {server_host}:{server_port} from {send_request.envelope_from} to {send_request.envelope_to}"
         )
@@ -321,7 +340,8 @@ def sl_sendmail(
     is_forward: bool = False,
     retries=2,
     ignore_smtp_error=False,
-):
+) -> bool:
+    """Return whether SMTP accepted the message or a retry was queued."""
     if not msg.get(headers.DKIM_SIGNATURE):
         message_format_base64_parts(msg)
     send_request = SendRequest(
@@ -333,4 +353,4 @@ def sl_sendmail(
         is_forward,
         ignore_smtp_error,
     )
-    mail_sender.send(send_request, retries)
+    return mail_sender.send(send_request, retries) or send_request.queued_for_retry

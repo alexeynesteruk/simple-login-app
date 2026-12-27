@@ -79,31 +79,31 @@
           {% endif %}
         </form>
       </div>
-    {% endif %}
-    <div class="col-12 col-lg-6 pt-1">
-      <div class="float-right d-flex">
-        <form method="post">
-          {{ csrf_form.csrf_token }}
-          <input type="hidden" name="form-name" value="search">
-          <input type="search"
-                 name="query"
-                 value="{{ query }}"
-                 placeholder="Enter to search for contacts"
-                 class="form-control shadow mr-2"
-                 style="max-width: 20em">
-        </form>
-        {% if query %}
-          {% if highlight_contact_id %}
+  {% endif %}
+  <div class="col-12 col-lg-6 pt-1">
+    <div class="float-right d-flex">
+      <form method="post">
+        {{ csrf_form.csrf_token }}
+        <input type="hidden" name="form-name" value="search">
+        <input type="search"
+               name="query"
+               value="{{ query }}"
+               placeholder="Enter to search for contacts"
+               class="form-control shadow mr-2"
+               style="max-width: 20em">
+      </form>
+      {% if query %}
+        {% if highlight_contact_id %}
 
-            <a href="{{ url_for("dashboard.alias_contact_manager", alias_id=alias.id, highlight_contact_id=highlight_contact_id) }}"
-               class="btn btn-light">Reset</a>
-          {% else %}
-            <a href="{{ url_for("dashboard.alias_contact_manager", alias_id=alias.id) }}"
-               class="btn btn-light">Reset</a>
-          {% endif %}
+          <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id, highlight_contact_id=highlight_contact_id) }}"
+             class="btn btn-light">Reset</a>
+        {% else %}
+          <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}"
+             class="btn btn-light">Reset</a>
         {% endif %}
-      </div>
+      {% endif %}
     </div>
+  </div>
   </div>
   <div class="row">
     {% for contact_info in contact_infos %}
@@ -122,9 +122,15 @@
               {% endif %}
             </div>
             <div class="col text-right">
-              <label class="custom-switch cursor" data-toggle="tooltip" {% if contact.block_forward %}
-                 title="Unblock sender - start receiving emails from this sender" {% else %} title="Block sender - stop receiving emails from this sender" {% endif %} style="padding-left: 0px">
-                <input type="checkbox" class="enable-disable-contact custom-switch-input" data-contact="{{ contact.id }}" data-contact-email="{{ contact.website_email }}" {{ "checked" if not contact.block_forward else "" }}>
+              <label class="custom-switch cursor"
+                     data-toggle="tooltip"
+                     {% if contact.block_forward %} title="Unblock sender - start receiving emails from this sender" {% else %} title="Block sender - stop receiving emails from this sender" {% endif %}
+                     style="padding-left: 0px">
+                <input type="checkbox"
+                       class="enable-disable-contact custom-switch-input"
+                       data-contact="{{ contact.id }}"
+                       data-contact-email="{{ contact.website_email }}"
+                       {{ "checked" if not contact.block_forward else "" }}>
                 <span class="custom-switch-indicator"></span>
               </label>
             </div>
@@ -165,7 +171,7 @@
                    title="Email blocked"></i>
                 {{ email_log.created_at | dt }}
               {% else %}
-                <i class="fa fa-paper-plane  mr-2"
+                <i class="fa fa-paper-plane mr-2"
                    data-toggle="tooltip"
                    title="Email sent to alias"></i>
                 {{ email_log.created_at | dt }}
@@ -199,12 +205,14 @@
         <nav aria-label="Contact navigation">
           <ul class="pagination">
             <li class="page-item">
-              <a class="btn btn-outline-secondary {% if page == 0 %}disabled{% endif %}" href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id, page=page-1) }}">
+              <a class="btn btn-outline-secondary {% if page == 0 %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id, page=page-1, query=query) }}">
                 Previous
               </a>
             </li>
             <li class="page-item">
-              <a class="btn btn-outline-secondary {% if last_page %}disabled{% endif %}" href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id, page=page+1) }}">
+              <a class="btn btn-outline-secondary {% if last_page %}disabled{% endif %}"
+                 href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id, page=page+1, query=query) }}">
                 Next
               </a>
             </li>
@@ -220,7 +228,7 @@
     $(".delete-forward-email").on("click", function (e) {
       let that = $(this);
 
-      bootbox.confirm({
+      showDialog({
         message: "All activities associated with this contact will also be deleted, please confirm.",
         buttons: {
           confirm: {

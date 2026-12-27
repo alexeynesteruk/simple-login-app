@@ -1,8 +1,9 @@
-{% extends 'admin/master.html' %}
+{% extends "admin/master.html" %}
 
 {# This page renders its own header card: hide flask-admin's page title #}
 {% block page_title %}{% endblock %}
 {% block head_css %}
+
   {{ super() }}
   <style>
   :root {
@@ -124,10 +125,9 @@
   }
   </style>
 {% endblock %}
-
 {% block body %}
-  <div class="container-fluid px-4" style="padding: 0">
 
+  <div class="container-fluid px-4" style="padding: 0">
     {# Search Form #}
     <div class="card mb-4 shadow-sm">
       <div class="card-header header-primary">
@@ -171,10 +171,10 @@
         </form>
       </div>
     </div>
-
     {# Result #}
     {% if result is not none and domain %}
       {% if result.can_be_used %}
+
         <div class="card mb-4 shadow-sm">
           <div class="card-header header-success">
             <h5 class="mb-0">
@@ -192,6 +192,7 @@
                 <td><span class="badge badge-success">Allowed</span></td>
               </tr>
               {% if result.detail %}
+
                 <tr>
                   <td>Detail:</td>
                   <td><span class="result-detail">{{ result.detail }}</span></td>
@@ -218,12 +219,14 @@
                 <td><span class="badge badge-danger">Blocked</span></td>
               </tr>
               {% if result.reason %}
+
                 <tr>
                   <td>Reason:</td>
                   <td><span class="badge badge-warning">{{ result.reason.name }}</span>{{ result.reason.value }}</td>
                 </tr>
               {% endif %}
               {% if result.detail %}
+
                 <tr>
                   <td>Detail:</td>
                   <td><span class="result-detail">{{ result.detail }}</span></td>
@@ -234,19 +237,21 @@
         </div>
       {% endif %}
     {% endif %}
-
     {# Custom domain creation #}
     {% if domain and user_not_found %}
+
       <div class="alert alert-warning">
         <i class="fa fa-exclamation-triangle mr-1"></i>No user found for <code>{{ user_query }}</code>
       </div>
     {% endif %}
     {% if diagnosis is not none %}
+
       {% set check = diagnosis.check %}
       <div class="card mb-4 shadow-sm">
         <div class="card-header {{ 'header-success' if check.can_create else 'header-danger' }}">
           <h5 class="mb-0">
             {% if check.can_create %}
+
               <i class="fa fa-check-circle mr-2"></i>User can add this custom domain
             {% else %}
               <i class="fa fa-times-circle mr-2"></i>User cannot add this custom domain
@@ -270,6 +275,7 @@
               <td>Status:</td>
               <td>
                 {% if check.can_create %}
+
                   <span class="badge badge-success">Allowed</span>
                 {% else %}
                   <span class="badge badge-danger">Blocked</span>
@@ -281,6 +287,7 @@
               <td><strong>{{ diagnosis.explanation }}</strong></td>
             </tr>
             {% if check.error %}
+
               <tr>
                 <td>Error shown to user:</td>
                 <td><span class="result-detail">{{ check.error }}</span></td>
@@ -290,6 +297,7 @@
               <td>Premium:</td>
               <td>
                 {% if diagnosis.is_premium %}
+
                   <span class="badge badge-success">Yes</span>
                 {% else %}
                   <span class="badge badge-danger">No</span>
@@ -297,19 +305,23 @@
               </td>
             </tr>
             {% if check.forbidden_cause %}
+
               <tr>
                 <td>Domain rejected:</td>
                 <td><span class="badge badge-warning">{{ check.forbidden_cause.name }}</span></td>
               </tr>
             {% endif %}
             {% if diagnosis.existing_domain %}
+
               <tr>
                 <td>Already registered:</td>
                 <td>
                   <a href="{{ url_for('admin_custom_domain_search.index', query=diagnosis.existing_domain.id) }}">#{{ diagnosis.existing_domain.id }}</a>
                   owned by
                   <a href="{{ url_for('admin_email_search.index', query=diagnosis.existing_domain.user.email, search_type='email') }}">{{ diagnosis.existing_domain.user.email }}</a>
-                  {% if diagnosis.existing_domain.pending_deletion %}<span class="badge badge-secondary">pending deletion</span>{% endif %}
+                  {% if diagnosis.existing_domain.pending_deletion %}
+
+                    <span class="badge badge-secondary">pending deletion</span>{% endif %}
                 </td>
               </tr>
             {% endif %}
@@ -317,6 +329,7 @@
               <td>Verified parent domain:</td>
               <td>
                 {% if check.verified_root_cd %}
+
                   <code>{{ check.verified_root_cd.domain }}</code>
                   <span class="text-muted">(ownership inherited, pending-verification limit skipped)</span>
                 {% else %}
@@ -325,26 +338,32 @@
               </td>
             </tr>
             {% if diagnosis.parent_domains %}
+
               <tr>
                 <td>Parent domains in SL:</td>
                 <td>
                   {% for parent in diagnosis.parent_domains %}
+
                     <div>
                       <a href="{{ url_for('admin_custom_domain_search.index', query=parent.id) }}"><code>{{ parent.domain }}</code></a>
-                      &mdash;
+                      —
                       {% if parent.user_id == diagnosis.user.id %}
+
                         this user
                       {% else %}
                         <span class="badge badge-warning">other user</span>
                         <a href="{{ url_for('admin_email_search.index', query=parent.user.email, search_type='email') }}">{{ parent.user.email }}</a>
                       {% endif %}
                       {% if parent.ownership_verified %}
+
                         <span class="badge badge-success">ownership verified</span>
                       {% else %}
                         <span class="badge badge-secondary">ownership not verified</span>
                       {% endif %}
                       {% if parent.is_sl_subdomain %}<span class="badge badge-info">SL subdomain</span>{% endif %}
-                      {% if parent.pending_deletion %}<span class="badge badge-secondary">pending deletion</span>{% endif %}
+                      {% if parent.pending_deletion %}
+
+                        <span class="badge badge-secondary">pending deletion</span>{% endif %}
                     </div>
                   {% endfor %}
                 </td>
@@ -357,6 +376,7 @@
                   {{ diagnosis.pending_domains|length }} / {{ diagnosis.max_unverified_domains }}
                 </span>
                 {% for d in diagnosis.pending_domains %}
+
                   <div>
                     <a href="{{ url_for('admin_custom_domain_search.index', query=d.id) }}"><code>{{ d.domain }}</code></a>
                     <span class="text-muted">created {{ d.created_at.humanize() }}</span>
@@ -370,6 +390,5 @@
         </div>
       </div>
     {% endif %}
-
   </div>
 {% endblock %}

@@ -5,13 +5,12 @@ from flask import g
 from flask import jsonify
 from flask import request
 
-from app import alias_utils, alias_delete
+from app import alias_utils, alias_delete, config
 from app.alias_audit_log_utils import emit_alias_audit_log, AliasAuditLogAction
 from app.alias_mailbox_utils import set_mailboxes_for_alias
 from app.api.alias_validation import (
     alias_input_error,
     mailbox_id_from_json,
-    valid_alias_page,
 )
 from app.api.base import api_bp, require_api_auth
 from app.api.serializer import (
@@ -38,6 +37,7 @@ from app.extensions import limiter
 from app.log import LOG
 from app.mailbox_utils import MailboxError, ensure_mailbox_assignable
 from app.models import Alias, Contact, Mailbox, AliasDeleteReason
+from app.utils import valid_page
 
 
 @deprecated
@@ -63,7 +63,7 @@ def get_aliases():
     """
     user = g.user
     page_id = request.args.get("page_id", type=int)
-    if not valid_alias_page(page_id):
+    if not valid_page(page_id):
         return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     data = request.get_json(silent=True)
@@ -122,7 +122,7 @@ def get_aliases_v2():
     """
     user = g.user
     page_id = request.args.get("page_id", type=int)
-    if not valid_alias_page(page_id):
+    if not valid_page(page_id):
         return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     pinned = "pinned" in request.args
@@ -235,7 +235,7 @@ def get_alias_activities(alias_id):
     """
     user = g.user
     page_id = request.args.get("page_id", type=int)
-    if not valid_alias_page(page_id):
+    if not valid_page(page_id):
         return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     alias: Alias = Alias.get(alias_id)
@@ -415,7 +415,7 @@ def get_alias_contacts_route(alias_id):
     """
     user = g.user
     page_id = request.args.get("page_id", type=int)
-    if not valid_alias_page(page_id):
+    if not valid_page(page_id):
         return jsonify(error="Provide a valid nonnegative page_id"), 400
 
     alias: Alias = Alias.get(alias_id)
@@ -433,6 +433,12 @@ def get_alias_contacts_route(alias_id):
 
 @api_bp.route("/aliases/<int:alias_id>/contacts", methods=["POST"])
 @require_api_auth
+@limiter.shared_limit(
+    # callable so tests can override the limit
+    lambda: config.CONTACT_CREATION_LIMIT,
+    scope="contact_creation",
+    key_func=lambda: f"userid:{g.user.id}",
+)
 def create_contact_route(alias_id):
     """
     Create contact for an alias
@@ -441,11 +447,12 @@ def create_contact_route(alias_id):
         contact: in body
     Output:
         201 if success
-        409 if contact already added
+        200 if contact already added
+        429 if the shared contact creation limit is exceeded
     """
     data = request.get_json()
-    if not data:
-        return jsonify(error="request body cannot be empty"), 400
+    if not isinstance(data, dict) or not isinstance(data.get("contact"), str):
+        return jsonify(error="Provide a contact address"), 400
 
     alias: Optional[Alias] = Alias.get_by(id=alias_id, user_id=g.user.id)
     if not alias:

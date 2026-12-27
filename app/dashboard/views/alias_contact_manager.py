@@ -1,12 +1,11 @@
 from dataclasses import dataclass
-from operator import or_
 from typing import Optional
 
 from flask import render_template, request, redirect, flash
 from flask import url_for
 from flask_login import login_required, current_user
 from flask_wtf import FlaskForm
-from sqlalchemy import and_, func, case
+from sqlalchemy import and_, func, case, or_
 from wtforms import StringField, validators, ValidationError
 
 # Need to import directly from config to allow modification from the tests
@@ -16,6 +15,7 @@ from app.contact_utils import ContactCreateError
 from app.dashboard.base import dashboard_bp
 from app.db import Session
 from app.email_validation import is_valid_email
+from app.extensions import limiter
 from app.errors import (
     CannotCreateContactForReverseAlias,
     ErrContactErrorUpgradeNeeded,
@@ -101,9 +101,25 @@ def get_contact_infos(
     alias: Alias, page=0, contact_id=None, query: str = ""
 ) -> [ContactInfo]:
     """if contact_id is set, only return the contact info for this contact"""
-    sub = (
+    # Narrow down the contacts first, so email_log is only summed for them.
+    # EmailLog.alias_id is deliberately not used in the joins below: the column
+    # is nullable and was never reliably backfilled, so old rows may be NULL.
+    matched_filter = Session.query(Contact.id).filter(Contact.alias_id == alias.id)
+    if query:
+        matched_filter = matched_filter.filter(
+            or_(
+                # The unique email index is binary, but searches ignore case.
+                Contact.website_email.collate("utf8mb4_0900_ai_ci").like(f"%{query}%"),
+                Contact.name.like(f"%{query}%"),
+            )
+        )
+    if contact_id:
+        matched_filter = matched_filter.filter(Contact.id == contact_id)
+    matched = matched_filter.subquery()
+
+    stats = (
         Session.query(
-            Contact.id,
+            matched.c.id,
             func.sum(case((EmailLog.is_reply, 1), else_=0)).label("nb_reply"),
             func.sum(
                 case(
@@ -119,52 +135,32 @@ def get_contact_infos(
             ).label("nb_forward"),
             func.max(EmailLog.created_at).label("max_email_log_created_at"),
         )
-        .join(
-            EmailLog,
-            EmailLog.contact_id == Contact.id,
-            isouter=True,
-        )
-        .filter(Contact.alias_id == alias.id)
-        .group_by(Contact.id)
+        .select_from(matched)
+        .join(EmailLog, EmailLog.contact_id == matched.c.id, isouter=True)
+        .group_by(matched.c.id)
         .subquery()
     )
 
-    q = (
-        Session.query(
-            Contact,
-            EmailLog,
-            sub.c.nb_reply,
-            sub.c.nb_forward,
+    # Concurrent deliveries can share a timestamp. Pick a single log so
+    # that each contact takes exactly one slot on a page.
+    latest_log_id = (
+        Session.query(func.max(EmailLog.id))
+        .filter(
+            EmailLog.contact_id == stats.c.id,
+            EmailLog.created_at == stats.c.max_email_log_created_at,
         )
-        .join(
+        .correlate(stats)
+        .scalar_subquery()
+    )
+    q = (
+        Session.query(Contact, EmailLog, stats.c.nb_reply, stats.c.nb_forward)
+        .join(stats, stats.c.id == Contact.id)
+        .outerjoin(
             EmailLog,
-            EmailLog.contact_id == Contact.id,
-            isouter=True,
+            and_(EmailLog.contact_id == Contact.id, EmailLog.id == latest_log_id),
         )
         .filter(Contact.alias_id == alias.id)
-        .filter(Contact.id == sub.c.id)
-        .filter(
-            or_(
-                EmailLog.created_at == sub.c.max_email_log_created_at,
-                # no email log yet for this contact
-                sub.c.max_email_log_created_at.is_(None),
-            )
-        )
     )
-
-    if query:
-        # website_email intentionally uses utf8mb4_bin for PostgreSQL's
-        # case-sensitive unique semantics; search it case-insensitively by
-        # explicitly applying the default ai_ci collation to this predicate.
-        q = q.filter(
-            or_(
-                Contact.website_email.collate("utf8mb4_0900_ai_ci").like(f"%{query}%"),
-                Contact.name.like(f"%{query}%"),
-            )
-        )
-
-    if contact_id:
-        q = q.filter(Contact.id == contact_id)
 
     latest_activity = case(
         (EmailLog.created_at > Contact.created_at, EmailLog.created_at),
@@ -172,7 +168,7 @@ def get_contact_infos(
         else_=Contact.created_at,
     )
     q = (
-        q.order_by(latest_activity.desc())
+        q.order_by(latest_activity.desc(), Contact.id.desc())
         .limit(config.PAGE_LIMIT)
         .offset(page * config.PAGE_LIMIT)
     )
@@ -212,6 +208,12 @@ def delete_contact(alias: Alias, contact_id: int):
 
 @dashboard_bp.route("/alias_contact_manager/<int:alias_id>/", methods=["GET", "POST"])
 @login_required
+@limiter.shared_limit(
+    lambda: config.CONTACT_CREATION_LIMIT,
+    scope="contact_creation",
+    key_func=lambda: f"userid:{current_user.id}",
+    exempt_when=lambda: request.form.get("form-name") != "create",
+)
 @parallel_limiter.lock(name="contact_creation")
 def alias_contact_manager(alias_id):
     highlight_contact_id = None
@@ -224,12 +226,9 @@ def alias_contact_manager(alias_id):
 
     alias = Alias.get(alias_id)
 
-    page = 0
-    if request.args.get("page"):
-        try:
-            page = int(request.args.get("page"))
-        except ValueError:
-            pass
+    page = request.args.get("page", default=0, type=int)
+    if not 0 <= page <= (2**63 - 1) // config.PAGE_LIMIT:
+        page = 0
 
     query = request.args.get("query") or ""
 
@@ -290,7 +289,12 @@ def alias_contact_manager(alias_id):
 
     contact_infos = get_contact_infos(alias, page, query=query)
     last_page = len(contact_infos) < config.PAGE_LIMIT
-    nb_contact = Contact.filter(Contact.alias_id == alias.id).count()
+    # the template only checks nb_contact > PAGE_LIMIT, so no need to count further
+    nb_contact = (
+        Contact.filter(Contact.alias_id == alias.id)
+        .limit(config.PAGE_LIMIT + 1)
+        .count()
+    )
 
     # if highlighted contact isn't included, fetch it
     # make sure highlighted contact is at array start

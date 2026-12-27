@@ -24,7 +24,8 @@
         <select class="form-control" name="referral-id" id="client-select">
           {% for referral in current_user.referrals %}
 
-            <option value="{{ referral.id }}" {% if client.referral_id == referral.id %}selected{% endif %}>{{ referral.name }}</option>
+            <option value="{{ referral.id }}"
+                    {% if client.referral_id == referral.id %}selected{% endif %}>{{ referral.name }}</option>
           {% endfor %}
           {% if client.referral_id is none %}<option value="" selected>No referral selected</option>{% endif %}
         </select>

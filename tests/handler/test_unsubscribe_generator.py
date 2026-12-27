@@ -59,7 +59,7 @@ def generate_unsub_block_contact_data() -> Iterable:
 
 @pytest.mark.parametrize(
     "alias_id, contact_id, unsub_via_mail, original_header, expected_header",
-    generate_unsub_block_contact_data(),
+    list(generate_unsub_block_contact_data()),
 )
 def test_unsub_disable_contact(
     alias_id, contact_id, unsub_via_mail, original_header, expected_header
@@ -120,7 +120,7 @@ def generate_unsub_disable_alias_data() -> Iterable:
 
 @pytest.mark.parametrize(
     "alias_id, contact_id, unsub_via_mail, original_header, expected_header",
-    generate_unsub_disable_alias_data(),
+    list(generate_unsub_disable_alias_data()),
 )
 def test_unsub_disable_alias(
     alias_id, contact_id, unsub_via_mail, original_header, expected_header
@@ -191,7 +191,7 @@ def generate_unsub_preserve_original_data() -> Iterable:
 
 @pytest.mark.parametrize(
     "alias_id, contact_id, unsub_via_mail, original_header, expected_header",
-    generate_unsub_preserve_original_data(),
+    list(generate_unsub_preserve_original_data()),
 )
 def test_unsub_preserve_original(
     alias_id, contact_id, unsub_via_mail, original_header, expected_header

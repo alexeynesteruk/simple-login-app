@@ -5,7 +5,7 @@ from typing import List, Tuple, Optional
 
 import arrow
 import requests
-from sqlalchemy import func, desc, or_, and_
+from sqlalchemy import func, desc, or_
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import ObjectDeletedError
@@ -973,6 +973,14 @@ async def _hibp_check(api_key: str, queue: asyncio.Queue):
         if not alias:
             continue
         user = alias.user
+        # Preferences and alias status may have changed while waiting in the queue.
+        if (
+            not user.enable_data_breach_check
+            or user.delete_on is not None
+            or not alias.enabled
+            or alias.is_trashed()
+        ):
+            continue
         if user.disabled or not user.is_premium():
             # Mark it as hibp done to skip it as if it had been checked
             alias.hibp_last_check = arrow.utcnow()
@@ -993,6 +1001,7 @@ async def _hibp_check(api_key: str, queue: asyncio.Queue):
         r = requests.get(
             f"https://haveibeenpwned.com/api/v3/breachedaccount/{urllib.parse.quote(alias.email)}",
             headers=request_headers,
+            timeout=30,
         )
         if r.status_code == 200:
             # Breaches found
@@ -1014,9 +1023,14 @@ async def _hibp_check(api_key: str, queue: asyncio.Queue):
             if rate_hit_counter > 10:
                 LOG.w(f"HIBP rate limited too many times stopping with alias {alias}")
                 return
-            # Just sleep for a while
-            asyncio.sleep(5)
-        elif r.status_code > 500:
+            # Leave the previous check timestamp intact so the next run retries.
+            try:
+                retry_after = int(r.headers.get("Retry-After", "5"))
+            except ValueError:
+                retry_after = 5
+            await asyncio.sleep(max(5, retry_after, rate_sleep))
+            continue
+        elif r.status_code >= 500:
             LOG.w("HIBP server 5** error %s", r.status_code)
             return
         else:
@@ -1071,6 +1085,7 @@ def get_alias_to_check_hibp(
             Alias.id >= min_alias_id,
             Alias.id < max_alias_id,
             User.disabled == False,  # noqa: E712
+            User.delete_on.is_(None),
             User.enable_data_breach_check,
             or_(
                 User.lifetime,
@@ -1099,11 +1114,10 @@ def get_alias_to_check_hibp(
         )
         if not batch:
             return
-        for alias in batch:
-            yield alias
+        # ORM rows can be deduplicated after LIMIT when joins match multiple
+        # subscriptions. A short batch alone does not mean the range is exhausted.
         last_id = batch[-1].id
-        if len(batch) < 500:
-            return
+        yield from batch
 
 
 async def check_hibp():
@@ -1117,7 +1131,8 @@ async def check_hibp():
         return
 
     LOG.d("Updating list of known breaches")
-    r = requests.get("https://haveibeenpwned.com/api/v3/breaches")
+    r = requests.get("https://haveibeenpwned.com/api/v3/breaches", timeout=30)
+    r.raise_for_status()
     for entry in r.json():
         hibp_entry = Hibp.get_or_create(name=entry["Name"])
         hibp_entry.date = arrow.get(entry["BreachDate"])
@@ -1138,11 +1153,13 @@ async def check_hibp():
     queue = asyncio.Queue()
     min_alias_id = 0
     max_alias_id = Session.query(func.max(Alias.id)).scalar()
+    if max_alias_id is None:
+        return
     step = 10000
     now = arrow.now()
     oldest_hibp_allowed = now.shift(days=-config.HIBP_SCAN_INTERVAL_DAYS)
     alias_checked = 0
-    for alias_batch_id in range(min_alias_id, max_alias_id, step):
+    for alias_batch_id in range(min_alias_id, max_alias_id + 1, step):
         for alias in get_alias_to_check_hibp(
             oldest_hibp_allowed, user_ids, alias_batch_id, alias_batch_id + step
         ):
@@ -1177,26 +1194,23 @@ def notify_hibp():
     """
     Send aggregated email reports for HIBP breaches
     """
-    # to get a list of users that have at least a breached alias
-    alias_query = (
-        Session.query(Alias)
-        .options(joinedload(Alias.hibp_breaches))
-        .filter(Alias.hibp_breaches.any())
-        .filter(Alias.id.notin_(Session.query(HibpNotifiedAlias.alias_id)))
-        .distinct(Alias.user_id)
-        .all()
+    pending = (
+        Alias.hibp_breaches.any(),
+        Alias.id.notin_(Session.query(HibpNotifiedAlias.alias_id)),
+        Alias.enabled,
+        Alias.delete_on.is_(None),
     )
-
-    user_ids = [alias.user_id for alias in alias_query]
-
-    for user in User.filter(User.id.in_(user_ids)):
+    user_ids = Session.query(Alias.user_id).filter(*pending)
+    for user in User.filter(User.enable_data_breach_check, User.id.in_(user_ids)):
+        if not user.can_send_or_receive():
+            continue
         breached_aliases = (
             Session.query(Alias)
             .options(joinedload(Alias.hibp_breaches))
-            .filter(Alias.hibp_breaches.any(), Alias.user_id == user.id)
+            .filter(Alias.user_id == user.id, *pending)
             .all()
         )
-        if not user.can_send_or_receive():
+        if not breached_aliases:
             continue
 
         LOG.d(
@@ -1228,13 +1242,22 @@ def notify_hibp():
 
 
 def clear_users_scheduled_to_be_deleted(dry_run=False):
-    users: List[User] = User.filter(
-        and_(
-            User.delete_on.isnot(None),
-            User.delete_on <= arrow.now().shift(days=-DELETE_GRACE_DAYS),
-        )
-    ).all()
-    for user in users:
+    cutoff = arrow.now().shift(days=-DELETE_GRACE_DAYS)
+    candidates = (
+        Session.query(User.id).filter(User.delete_on <= cutoff).order_by(User.id).all()
+    )
+    for (user_id,) in candidates:
+        # Recheck each candidate with a current read under MySQL REPEATABLE
+        # READ. Hold the row until deletion so a cancellation cannot race it.
+        query = User.filter(User.id == user_id, User.delete_on <= cutoff)
+        if not dry_run:
+            query = query.with_for_update()
+        user = query.populate_existing().one_or_none()
+        if user is None:
+            LOG.i(f"Skipping user {user_id}: no longer scheduled for deletion")
+            if not dry_run:
+                Session.commit()
+            continue
         LOG.i(
             f"Scheduled deletion of user {user} with scheduled delete on {user.delete_on}"
         )

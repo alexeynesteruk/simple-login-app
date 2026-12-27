@@ -97,10 +97,10 @@ uv run --locked pytest
 
 ## Run the code locally
 
-Install npm packages
+Use Node.js 24 LTS to install the locked npm packages and run the dashboard tests. Keep install scripts enabled to build the Sentry browser bundle.
 
 ```bash
-cd static && npm install && cd ..
+npm ci --prefix static
 ```
 
 To run the code locally, please create a local setting file based on `example.env`:
@@ -180,10 +180,14 @@ The code is formatted using [ruff](https://github.com/astral-sh/ruff), to format
 uv run ruff format .
 ```
 
-The code is also checked with `flake8`, make sure to run `flake8` before creating the pull request by
+Run the linter and check package compatibility before opening a pull request.
 
 ```bash
-uv run flake8
+uv run --locked ruff check
+uv pip check
+uv audit --locked
+npm audit --prefix static
+npm test --prefix static
 ```
 
 For HTML templates, we use `djlint`. Before creating a pull request, please run

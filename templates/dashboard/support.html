@@ -10,7 +10,7 @@
         <div class="card-title mb-3">Report a problem</div>
         <div class="alert alert-info">
           If an email cannot be delivered to your mailbox, please check
-          <a href="{{ url_for("dashboard.notifications_route") }}">
+          <a href="{{ url_for('dashboard.notifications_route') }}">
             your
             notifications
           </a>
@@ -76,11 +76,10 @@
 {% block script %}
 
   <script>
-    new Vue({
-      el: '#alias-group',
-      data: {
-        ticket_email: '{{ ticket_email }}'
-      },
+    Vue.createApp({
+      data: () => ({
+        ticket_email: {{ ticket_email | default('', true) | tojson }}
+      }),
       methods: {
         generateRandomAlias: async function (event) {
           let result = await fetch('/api/alias/random/new', {method: 'POST',
@@ -97,7 +96,7 @@
           }
         }
       }
-    });
+    }).mount('#alias-group');
 
     $('.custom-file input').change(function (e) {
       let files = [];
