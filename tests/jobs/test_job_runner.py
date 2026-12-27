@@ -176,3 +176,51 @@ def test_get_jobs_to_run_respects_priority(flask_client):
     # --- The 2 above are both default, and again, are sorted by run_at ascendingly
     # 5. j4 -> 3 mins ago and Low. Even if it is the one that has been waiting the most, as it's Low, it's the last one
     assert job_ids == [j5.id, j1.id, j3.id, j2.id, j4.id]
+
+
+def test_empty_poll_commits_and_releases_session_before_sleep(
+    flask_client, monkeypatch
+):
+    Job.filter().delete()
+    Session.commit()
+    app = job_runner.create_light_app()
+    commits = []
+    sleeps = []
+    commit = Session.commit
+
+    def record_commit():
+        commits.append(Session())
+        commit()
+
+    def sleep(seconds):
+        assert not Session.registry.has()
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(Session, "commit", record_commit)
+    monkeypatch.setattr(job_runner.time, "sleep", sleep)
+    job_runner.execute(app)
+    job_runner.execute(app)
+    assert sleeps == [10, 10]
+    assert len(commits) == 2
+    assert commits[0] is not commits[1]
+
+
+def test_lost_claim_releases_session_without_committing(flask_client, monkeypatch):
+    Job.filter().delete()
+    job_id = Job.create(name="unclaimed", commit=True).id
+    sleeps = []
+
+    def lose_claim(job, taken_before_time):
+        job.name = "discard me"
+        Session.flush()
+        return False
+
+    def sleep(seconds):
+        assert not Session.registry.has()
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(job_runner, "take_job", lose_claim)
+    monkeypatch.setattr(job_runner.time, "sleep", sleep)
+    job_runner.execute()
+    assert sleeps == [10]
+    assert Job.get(job_id).name == "unclaimed"

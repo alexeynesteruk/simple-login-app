@@ -7,6 +7,7 @@ from typing import List, Optional
 
 import arrow
 import time
+from flask import Flask
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import text
 from sqlalchemy.orm import Query
@@ -409,13 +410,17 @@ def take_job(job: Job, taken_before_time: arrow.Arrow) -> bool:
 
 
 @metrics.background_task
-def execute():
-    # wrap in an app context to benefit from app setup like database cleanup, sentry integration, etc
-    with create_light_app().app_context():
+def execute(app: Optional[Flask] = None):
+    # Reuse the worker's Flask app, but give each batch its own context and session.
+    with (app or create_light_app()).app_context():
         taken_before_time = arrow.now().shift(minutes=-config.JOB_TAKEN_RETRY_WAIT_MINS)
 
         jobs_done = 0
-        for job in get_jobs_to_run(taken_before_time):
+        jobs = get_jobs_to_run(taken_before_time)
+        if not jobs:
+            # Finish the empty read explicitly instead of rolling it back at teardown.
+            Session.commit()
+        for job in jobs:
             if not take_job(job, taken_before_time):
                 continue
             LOG.d("Take job %s", job)
@@ -449,19 +454,18 @@ def execute():
                 "JobProcessed", {"job": job.name, "result": job_result}
             )
 
-        if jobs_done == 0:
-            # End the transaction implicitly opened by the polling query so the
-            # DB connection is not held "idle in transaction" while sleeping
-            Session.close()
-            time.sleep(10)
+    # Teardown removes the session before sleeping, including after a lost claim.
+    if jobs_done == 0:
+        time.sleep(10)
 
 
 if __name__ == "__main__":
     start_metrics_server_from_config("job_runner")
     send_version_event("job_runner")
+    worker_app = create_light_app()
     while True:
         try:
-            execute()
+            execute(worker_app)
         except IntegrityError:
             Session.rollback()
             Session.close()
