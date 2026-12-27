@@ -1,40 +1,28 @@
-let setCookie = function(name, value, days) {
-    if (!name || !value) return false;
-    let expires = '';
-    let secure = '';
-    if (location.protocol === 'https:') secure = 'Secure; ';
+// The template applies the saved theme before the first paint.
+(() => {
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll('[data-toggle="dark-mode"]');
 
-    if (days) {
-      let date = new Date();
-      date.setTime(date.getTime() + (days * 24*60*60*1000));
-      expires = 'Expires=' + date.toUTCString() + '; ';
+  function apply(dark) {
+    root.dataset.theme = dark ? "dark" : "light";
+    for (const button of buttons) {
+      button.setAttribute("aria-pressed", String(dark));
+      button.title = dark ? "Switch to light mode" : "Switch to dark mode";
     }
-
-    document.cookie = name + '=' + value + '; ' +
-                      expires +
-                      secure +
-                      'sameSite=Lax; ' +
-                      'domain=' + window.location.hostname + '; ' +
-                      'path=/';
-    return true;
   }
 
-let getCookie = function(name) {
-  let match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
-  if (match) return match[2];
-}
-
-$(document).ready(function() {
-  /** Dark mode controller */
-  if (getCookie('dark-mode') === "true") {
-    document.documentElement.setAttribute('data-theme', 'dark');
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const dark = root.dataset.theme !== "dark";
+      apply(dark);
+      const secure = location.protocol === "https:" ? "; Secure" : "";
+      // Keep the domain and path of preferences set by previous releases.
+      document.cookie = `dark-mode=${dark}; Domain=${location.hostname}; Path=/; Max-Age=2592000; SameSite=Lax${secure}`;
+    });
   }
-  $('[data-toggle="dark-mode"]').on('click', function () {
-    if (getCookie('dark-mode') === "true") {
-      setCookie('dark-mode', 'false', 30);
-      return document.documentElement.setAttribute('data-theme', 'light')
-    }
-    setCookie('dark-mode', 'true', 30);
-    document.documentElement.setAttribute('data-theme', 'dark')
-  })
-});
+
+  apply(root.dataset.theme === "dark");
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) apply(document.cookie.split(/;\s*/).includes("dark-mode=true"));
+  });
+})();

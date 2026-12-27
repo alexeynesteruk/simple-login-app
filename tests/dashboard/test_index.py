@@ -16,6 +16,18 @@ from app.models import (
 from tests.utils import fix_rate_limit_after_request, login, random_token
 
 
+def test_theme_is_rendered_before_javascript_runs(flask_client, flask_app):
+    assert b'data-theme="light"' in flask_client.get(url_for("auth.login")).data
+    flask_client.set_cookie("dark-mode", "true", domain=flask_app.config["SERVER_NAME"])
+    assert b'data-theme="dark"' in flask_client.get(url_for("auth.login")).data
+    login(flask_client)
+    page = flask_client.get(url_for("dashboard.index")).data
+    assert b'data-theme="dark"' in page
+    assert re.search(
+        rb'<button[^>]*data-toggle="dark-mode"[^>]*aria-pressed="true"', page
+    )
+
+
 def test_create_random_alias_success(flask_client):
     user = login(flask_client)
     assert Alias.filter(Alias.user_id == user.id).count() == 1

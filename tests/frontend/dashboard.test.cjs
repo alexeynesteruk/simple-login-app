@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(resolve(root, "static/package.json"))("jsdom");
 const source = (name) => readFileSync(resolve(root, name), "utf8");
 
 function page(t, html, ...scripts) {
-  const { window } = new JSDOM(html, { runScripts: "outside-only" });
+  const { window } = new JSDOM(html, { runScripts: "outside-only", url: "https://fixture.invalid/" });
   t.after(() => window.close());
   window.toastr = { error() {}, success() {} };
   for (const script of scripts) window.eval(source("static/" + script));
@@ -18,6 +18,32 @@ function page(t, html, ...scripts) {
 }
 
 const jquery = "node_modules/jquery/dist/jquery.min.js";
+
+test("the theme button persists its state and leaves browser shortcuts alone", (t) => {
+  const w = page(t, '<html data-theme="dark"><button data-toggle="dark-mode"></button></html>', "js/theme.js");
+  const button = w.document.querySelector("button");
+  const checkTheme = (dark) => {
+    assert.equal(w.document.documentElement.dataset.theme, dark ? "dark" : "light");
+    assert.equal(button.getAttribute("aria-pressed"), String(dark));
+    assert.equal(button.title, dark ? "Switch to light mode" : "Switch to dark mode");
+  };
+  checkTheme(true);
+  for (const key of ["ctrlKey", "metaKey"]) {
+    const event = new w.KeyboardEvent("keydown", { key: "d", [key]: true, bubbles: true, cancelable: true });
+    button.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, false);
+    checkTheme(true);
+  }
+  button.click();
+  checkTheme(false);
+  assert.equal(w.document.cookie, "dark-mode=false");
+  button.click();
+  checkTheme(true);
+  assert.equal(w.document.cookie, "dark-mode=true");
+  w.document.cookie = "dark-mode=false; Domain=fixture.invalid; Path=/";
+  w.dispatchEvent(new w.PageTransitionEvent("pageshow", { persisted: true }));
+  checkTheme(false);
+});
 
 test("dialog treats labels as plain text and confirms a transfer only once", (t) => {
   const w = page(t, "<button>Transfer</button>", jquery,

@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="en"
       dir="ltr"
-      data-theme="{%- if request.cookies.get('dark-mode') == 'true' -%} dark{%- endif -%}">
+      data-theme="{{ 'dark' if request.cookies.get('dark-mode') == 'true' else 'light' }}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport"
@@ -82,7 +82,8 @@
     <link rel="stylesheet"
           href="{{ url_for('static', filename='darkmode.css') }}?v={{ VERSION }}" />
     <link rel="stylesheet" href="/static/style.css?v={{ VERSION }}" />
-    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+    <script defer
+            src="{{ url_for('static', filename='js/theme.js', v=VERSION) }}"></script>
     <script>
       toastr.options.closeButton = true;
       toastr.options.escapeHtml = true;
