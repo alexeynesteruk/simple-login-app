@@ -34,8 +34,7 @@ heads and 65 open pull requests at review time.
 | --- | --- | --- |
 | Signing keys | [#2938](https://github.com/simple-login/app/pull/2938) | The [setup script](key-generation.md) creates missing signing keys on request, preserves existing pairs and prints DNS records for the configured selector. |
 | Dark mode | [#2597](https://github.com/simple-login/app/pull/2597) | Apply the saved preference before first paint. The header button works with a keyboard and leaves browser shortcuts available. |
-| Monitoring | [Grafana branch](https://github.com/simple-login/app/commit/3cf77897) | The [dashboard and alerts](grafana.md) use configurable Prometheus targets and MySQL metrics. They require separate installation. |
-| Sender blocking | [#2384](https://github.com/simple-login/app/pull/2384) | Settings combines existing exact envelope-domain blocks with a new-contact option backed by sender patterns. Existing rules stay in place. |
+| Sender blocking | [#2384](https://github.com/simple-login/app/pull/2384) | [Sender blocking](dashboard.md#sender-blocking) combines existing exact envelope-domain blocks with a new-contact option backed by sender patterns. Existing rules stay in place. |
 | Job polling | [#2932](https://github.com/simple-login/app/pull/2932) | Reuse the worker app and release each batch's session before sleeping. Idle reads end with a commit. Failed jobs still roll back their uncommitted work. |
 
 None of these integrations requires a schema change. The MySQL migration chain
@@ -53,8 +52,11 @@ The fork also already carries sender blocklists, Redis socket support, configura
 
 ## Upgrade checks
 
-Follow the [schema change procedure](fork-and-deployment.md#subsequent-releases).
-Review mail settings, backups and the migration before replacing services.
+Compare the current database revision with the new image's Alembic head
+using the [release procedure](fork-and-deployment.md#subsequent-releases).
+The initial December 27 sync required the migration below. The follow-up
+integrations use the same revision. Review mail settings and backups before
+replacing services.
 
 - Revision `14fd8b2a0c73` gives OAuth identifiers, registered redirects, partner IDs and selected tokens exact comparisons, including trailing spaces. Event and abuse archive payloads use MySQL `MEDIUMBLOB`. Allow time for table changes. Downgrading to `BLOB` cannot preserve payloads over 65,535 bytes.
 - `NOT_SEND_EMAIL=true`, `1`, `yes`, `on` or an empty value suppresses delivery. **False, 0, no, off or an unset variable enables delivery.** Invalid values stop startup.

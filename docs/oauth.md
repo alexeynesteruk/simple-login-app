@@ -6,6 +6,11 @@
 
 SL currently supports code and implicit flow.
 
+Self-hosters should configure [dedicated OpenID signing keys](key-generation.md).
+Clients can discover the public key endpoint through
+`/.well-known/openid-configuration`. Refresh the keys at `/jwks` when a new
+signing key is deployed.
+
 #### Code flow
 
 To trigger the code flow locally, you can go to the [following url](http://localhost:7777/oauth/authorize?client_id=client-id&state=123456&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A7000%2Fcallback&state=random_string) after running `python server.py`:

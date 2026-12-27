@@ -157,7 +157,6 @@ dev = [
   "djlint ~= 1.54.19",
   "pylint ~= 4.2.1",
   "ruff ~= 0.17.8",
-  "pyyaml ~= 6.0.5",
 ]
 
 [build-system]

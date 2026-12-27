@@ -9,7 +9,7 @@
 - For development, [install dependencies](CONTRIBUTING.md#install-dependencies) and [run the app locally](CONTRIBUTING.md#run-the-code-locally).
 - For a fresh server, start with the [prerequisites](#prerequisites) below.
 - For an existing installation, follow the [fork deployment and migration runbook](docs/fork-and-deployment.md).
-- For optional monitoring, import the [Grafana dashboard and alerts](docs/grafana.md).
+- For the dashboard, see [sender blocking and dark mode](docs/dashboard.md).
 
 ## Documentation
 
@@ -652,13 +652,11 @@ Below are pointers to different topics:
 
 ## Fork notes
 
-This is `alexeynesteruk/simple-login-app`, a public fork of
-`simple-login/app`. Beyond upstream it carries merged upstream PRs that were
-still open at sync time, fork-specific fixes, and two extra features
-(`DISABLE_TLDEXTRACT_FETCH`, `AWS_USE_IAM_ROLE`). CI on forks runs lint+test
-only (the Docker Hub build job is upstream-gated). Production deployment
-(backup → ARM64 build → migrate → recreate → verify runbook) is documented in
-[docs/fork-and-deployment.md](docs/fork-and-deployment.md).
+This public fork of `simple-login/app` uses MySQL 8.4 and ships from `main`.
+The [upstream review](docs/upstream-review.md) lists the changes adapted for
+this fork, including sender controls, dark mode, signing key setup and
+job polling. See the [deployment runbook](docs/fork-and-deployment.md) for
+backups, ARM64 builds, schema checks and rollback on VM-alpha.
 
 ## ❤️ Contributors
 

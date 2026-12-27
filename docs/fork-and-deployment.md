@@ -5,11 +5,12 @@ This fork (`alexeynesteruk/simple-login-app`) is a public GitHub fork of
 upstream history plus locally merged pull requests that were still open
 upstream at sync time.
 
-As of December 12, 2026, VM-alpha runs the four SimpleLogin services in
+VM-alpha runs the web app, email handler, job runner and scheduler in
 Docker. Production uses the `simplelogin` schema on the shared OCI MySQL
-HeatWave Free instance over a private TLS connection. The first MySQL
-release uses Alembic revision `f19d65bc0c84`. The former PostgreSQL 16
-container and application containers are stopped with restart disabled.
+HeatWave Free instance over a private TLS connection. The December 27 sync
+advanced the schema from `f19d65bc0c84` to `14fd8b2a0c73`. The subsequent
+[dashboard changes](dashboard.md), signing key setup and worker update
+use that same schema.
 
 **The migration is complete.** Both `app.31415926.xyz` and
 `smtp.31415926.xyz` have DNS-only A records for VM-alpha. The domain's MX
@@ -48,9 +49,9 @@ git log --left-right --oneline HEAD...upstream/master
 git diff --stat HEAD...upstream/master
 ```
 
-The December 11 sync included 24 upstream PRs. Review future merges for
-PostgreSQL-only code and migrations. New revisions in this fork extend the
-MySQL history under `migrations/versions/`.
+The December 27 sync includes upstream history through `3e41a968`. Review
+future merges for PostgreSQL-only code and migrations. New revisions in
+this fork extend the MySQL history under `migrations/versions/`.
 
 ### CI note (fork gate)
 
@@ -76,6 +77,10 @@ a host restart. Only the application network can submit mail on its gateway.
   `MySQL_Endpoint_Server`. Match the hostname in `DB_URI` to the certificate
   and keep CA and identity checks enabled. The application account has
   privileges on the SimpleLogin schema alone.
+- OpenID keys live in the persistent data mount. Follow the
+  [OpenID setup procedure](key-generation.md#openid-on-vm-alpha) when
+  provisioning or recovering a host. Preserve the pair during upgrades.
+  The DKIM files have independent read-only mounts.
 - The shared Caddy proxy reaches only the web container at `sl-web:7777`.
   [The Caddy site](../deploy/vm-alpha/Caddyfile.fragment) is active and
   can be tested directly with the correct TLS hostname. Certbot on Alpha
@@ -139,6 +144,8 @@ Run on Alpha with administrative privileges.
 cd /opt/simplelogin
 docker compose config --quiet
 docker compose ps
+docker compose images
+docker exec sl-app python -c 'from app.build_info import SHA1, VERSION; print(SHA1, VERSION)'
 docker exec sl-app python -m scripts.http_probe
 docker exec sl-email python scripts/smtp_probe.py health
 docker exec sl-email python scripts/smtp_probe.py ready
@@ -186,23 +193,43 @@ the recovery set. Test restoring the dump into a disposable database.
 
 ### Subsequent releases
 
-Build from a clean Git archive so that environment files, local changes and
-generated build metadata never enter the repository. Run from the checkout.
+Run the [local tests](../CONTRIBUTING.md#run-tests), commit the release on
+`main` and push it to the fork. Build from the exact published commit.
+Use a clean Git archive to keep local configuration and untracked files out
+of the build context. Set `ALPHA` to the SSH destination for VM-alpha.
 
 ```bash
 set -euo pipefail
+git fetch origin main
+test "$(git branch --show-current)" = main
+test -z "$(git status --porcelain)"
 REV=$(git rev-parse HEAD)
+test "$REV" = "$(git rev-parse origin/main)"
 SHA=${REV:0:12}
 BUILD_DIR=$(mktemp -d)
 git archive "$REV" | tar -x -C "$BUILD_DIR"
 "$BUILD_DIR/scripts/generate-build-info.sh" "$REV" "$SHA"
+```
+
+For a native build on Alpha, stream the prepared archive over SSH.
+
+```bash
+tar -C "$BUILD_DIR" -cf - . | ssh "$ALPHA" \
+  "sudo docker build --platform linux/arm64 --label org.opencontainers.image.revision=$REV -t simplelogin/app:$SHA -"
+ssh "$ALPHA" "sudo docker image inspect --format '{{.Architecture}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}' simplelogin/app:$SHA"
+```
+
+Confirm `arm64` and the full Git commit. If you build on a separate Docker
+host instead, use the same prepared directory and transfer the image.
+
+```bash
 docker build --platform linux/arm64 --label "org.opencontainers.image.revision=$REV" \
   -t "simplelogin/app:$SHA" "$BUILD_DIR"
 docker image inspect --format '{{.Id}} {{.Architecture}}' "simplelogin/app:$SHA"
 ```
 
-Set `ALPHA` to the SSH destination for VM-alpha. Transfer the image and
-compare the ID and architecture with the local output before proceeding.
+For a transferred image, compare the ID and architecture with the local
+output before proceeding.
 
 ```bash
 docker save "simplelogin/app:$SHA" | gzip -1 | ssh "$ALPHA" 'sudo docker load'
@@ -219,8 +246,11 @@ the Compose manifest, mounts and host services before replacing containers.
 **Unchanged schema.** Skip the migration. Keep web access available during
 replacement and let Postfix queue mail while the handler restarts. Recreate
 one service at a time with `docker compose up -d --no-deps --pull never SERVICE`.
-Check each service before replacing the next. If startup fails, restore
-the saved files and recreate affected services with the previous image.
+Wait for healthy web and mail probes, then verify both background processes
+are running without restarts. If startup fails, restore the previous
+`SL_RELEASE` and recreate affected services with the previous image.
+Preserve any newly provisioned signing keys and their paths during an image
+rollback. Never restore a public development key as a production identity.
 
 **Schema change.** Put the web interface into maintenance and defer SMTP
 delivery on the mail host. Run `docker compose stop app email job-runner cron`.

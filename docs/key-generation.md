@@ -40,6 +40,42 @@ files read-only for the services and keep the GnuPG directory writable. Keep
 the keys out of the image, Git and build context. Include them in encrypted
 backups.
 
+## OpenID on VM-alpha
+
+The Compose manifest mounts `/opt/simplelogin/data` at `/sl`. Keep the
+OpenID pair under `/sl/keys` and include this directory in encrypted backups.
+On recovery, restore the matching pair from backup before starting the
+services. Routine releases reuse these files.
+
+For an initial setup or a planned move off development keys, run the
+following as root on Alpha. Set `SL_RELEASE` to the verified image tag.
+The setup container receives only the key directory. It has no network,
+application environment file or DKIM mounts.
+
+```bash
+cd /opt/simplelogin
+install -d -m 0700 data/keys
+docker run --rm --network none --pull never \
+  -v "$PWD/data/keys:/sl/keys" \
+  -e OPENID_PRIVATE_KEY_PATH=/sl/keys/openid.key \
+  -e OPENID_PUBLIC_KEY_PATH=/sl/keys/openid.key.pub \
+  "simplelogin/app:${SL_RELEASE:?Set the verified tag}" python scripts/generate_keys.py
+```
+
+Set these values in the protected `simplelogin.env` and recreate the
+services. Keep the DKIM selector and mail signing files unchanged.
+
+```dotenv
+OPENID_PRIVATE_KEY_PATH=/sl/keys/openid.key
+OPENID_PUBLIC_KEY_PATH=/sl/keys/openid.key.pub
+```
+
+Verify that the active public key matches the saved public file, validate a
+test signature and back up the new pair and configuration. OpenID clients
+can refresh the public key from `/jwks`. A client caching the previous key
+may need to refresh it or start a new sign-in. ID tokens issued with the
+previous key may fail validation after the switch.
+
 ## Publish DKIM
 
 The example creates `dkim.key` and `dkim.pub.key` and prints one TXT record
