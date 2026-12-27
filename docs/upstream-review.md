@@ -3,8 +3,8 @@
 The comparison starts at fork commit `69ff9754` and ends at
 [upstream master at 3e41a968](https://github.com/simple-login/app/commit/3e41a968).
 The common ancestor was `b946e9ff`. Git counted 104 fork-only commits and
-18 upstream-only commits. The changes below are ports. A later Git merge
-will still see the original commits as upstream-only.
+18 upstream-only commits. The fork adapted these changes for MySQL and merged the upstream history
+through `3e41a968` so future merges start from this sync.
 
 The fork had one branch and no open pull requests. Upstream had 78 branch
 heads and 65 open pull requests at review time.
