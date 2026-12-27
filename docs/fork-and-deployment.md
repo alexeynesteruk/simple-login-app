@@ -211,10 +211,12 @@ git archive "$REV" | tar -x -C "$BUILD_DIR"
 "$BUILD_DIR/scripts/generate-build-info.sh" "$REV" "$SHA"
 ```
 
-For a native build on Alpha, stream the prepared archive over SSH.
+For a native build on Alpha, stream a gzip-compressed archive over SSH.
+Compression lets BuildKit recognize the context even if the archive starts
+with macOS extended metadata.
 
 ```bash
-tar -C "$BUILD_DIR" -cf - . | ssh "$ALPHA" \
+COPYFILE_DISABLE=1 tar -C "$BUILD_DIR" -czf - . | ssh "$ALPHA" \
   "sudo docker build --platform linux/arm64 --label org.opencontainers.image.revision=$REV -t simplelogin/app:$SHA -"
 ssh "$ALPHA" "sudo docker image inspect --format '{{.Architecture}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}' simplelogin/app:$SHA"
 ```
