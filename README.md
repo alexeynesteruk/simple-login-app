@@ -9,6 +9,7 @@
 - For development, [install dependencies](CONTRIBUTING.md#install-dependencies) and [run the app locally](CONTRIBUTING.md#run-the-code-locally).
 - For a fresh server, start with the [prerequisites](#prerequisites) below.
 - For an existing installation, follow the [fork deployment and migration runbook](docs/fork-and-deployment.md).
+- For optional monitoring, import the [Grafana dashboard and alerts](docs/grafana.md).
 
 ## Documentation
 
@@ -69,7 +70,7 @@ Create a directory to store SimpleLogin data:
 
 ```bash
 mkdir sl
-mkdir sl/pgp # to store PGP key
+mkdir -m 700 sl/pgp sl/keys # to store PGP and signing keys
 mkdir sl/db # to store database
 mkdir sl/upload # to store quarantine emails
 ```
@@ -82,17 +83,23 @@ From Wikipedia https://en.wikipedia.org/wiki/DomainKeys_Identified_Mail
 
 Setting up DKIM is highly recommended to reduce the chance your emails ending up in the recipient's Spam folder.
 
-First you need to generate a private and public key for DKIM:
+Install [uv and Python](CONTRIBUTING.md#install-dependencies) for this setup step.
+Use the [signing key generator](docs/key-generation.md) to prepare OpenID and DKIM keys
+and print a DNS record for your selector. For the Docker commands below, run the
+generator on the host from the project root with these paths. The service containers
+will see the same files through the volume mounts.
 
 ```bash
-openssl genrsa -out dkim.key -traditional 1024
-openssl rsa -in dkim.key -pubout -out dkim.pub.key
+OPENID_PRIVATE_KEY_PATH=sl/keys/openid.key \
+OPENID_PUBLIC_KEY_PATH=sl/keys/openid.key.pub \
+GNUPGHOME=sl/pgp DKIM_PRIVATE_KEY_PATH=dkim.key \
+EMAIL_DOMAIN=mydomain.com DKIM_SELECTOR=dkim \
+uv run --locked python scripts/generate_keys.py
 ```
 
-You will need the files `dkim.key` and `dkim.pub.key` for the next steps.
-
-For email gurus, we have chosen 1024 key length instead of 2048 for DNS simplicity as some registrars don't play well with long TXT record.
-Cloudflare supports 2048 key length.
+Keep the private files secret and backed up. The generator creates 2048-bit keys
+by default. The quoted strings in its DKIM output form a single TXT record.
+Use `dkim.pub.key` for manual DNS setup if your provider requires an unquoted value.
 
 ### DNS
 
@@ -466,6 +473,10 @@ DISABLE_ALIAS_SUFFIX=1
 
 # the DKIM private key used to compute DKIM-Signature
 DKIM_PRIVATE_KEY_PATH=/dkim.key
+
+# Use the dedicated signing pair generated for this installation.
+OPENID_PRIVATE_KEY_PATH=/sl/keys/openid.key
+OPENID_PUBLIC_KEY_PATH=/sl/keys/openid.key.pub
 
 # DB Connection
 DB_URI=mysql+pymysql://myuser:mypassword@sl-db:3306/simplelogin

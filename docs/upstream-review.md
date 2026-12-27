@@ -28,17 +28,23 @@ heads and 65 open pull requests at review time.
 - [#2941](https://github.com/simple-login/app/pull/2941) honors explicit false values of `NOT_SEND_EMAIL`. Check this setting before rolling out.
 - [#2927](https://github.com/simple-login/app/pull/2927), closed upstream, identified a race in scheduled deletions. The fork rechecks the due date under a MySQL row lock before deleting each account.
 
-## Candidates for later review
+## Additional integrations adapted for this fork
 
-1. [#2938](https://github.com/simple-login/app/pull/2938) could simplify new installations by generating missing keys. Adapt the DNS output to `DKIM_SELECTOR` and test partial key pairs, file permissions and repeated runs before using it. Existing deployments already have keys.
-2. [#2597](https://github.com/simple-login/app/pull/2597) adds a broader dark theme. Check the updated dashboard, dialogs and login pages at desktop and mobile sizes before carrying the stylesheet.
-3. [#2932](https://github.com/simple-login/app/pull/2932) targets idle worker overhead. Measure idle transactions on MySQL before changing session cleanup. Keep the MySQL migration chain separate from PostgreSQL fixes such as [#2929](https://github.com/simple-login/app/pull/2929).
+| Change | Source | Fork behavior |
+| --- | --- | --- |
+| Signing keys | [#2938](https://github.com/simple-login/app/pull/2938) | The [setup script](key-generation.md) creates missing signing keys on request, preserves existing pairs and prints DNS records for the configured selector. |
+| Dark mode | [#2597](https://github.com/simple-login/app/pull/2597) | Apply the saved preference before first paint. The header button works with a keyboard and leaves browser shortcuts available. |
+| Monitoring | [Grafana branch](https://github.com/simple-login/app/commit/3cf77897) | The [dashboard and alerts](grafana.md) use configurable Prometheus targets and MySQL metrics. They require separate installation. |
+| Sender blocking | [#2384](https://github.com/simple-login/app/pull/2384) | Settings combines existing exact envelope-domain blocks with a new-contact option backed by sender patterns. Existing rules stay in place. |
+| Job polling | [#2932](https://github.com/simple-login/app/pull/2932) | Reuse the worker app and release each batch's session before sleeping. Idle reads end with a commit. Failed jobs still roll back their uncommitted work. |
+
+None of these integrations requires a schema change. The MySQL migration chain
+remains separate from PostgreSQL fixes such as [#2929](https://github.com/simple-login/app/pull/2929).
 
 ## Branches worth tracking
 
 | Upstream branch at review | Recommendation |
 | --- | --- |
-| [Grafana dashboards and alert generation](https://github.com/simple-login/app/commit/3cf77897) | The most useful branch for operations if Grafana is in use. Reuse the mail, queue and version panels. Replace the hard-coded Mimir data source, Proton environment and UpCloud job labels. Use MySQL connection metrics in place of PgDog panels. |
 | [email-log-purge-hourly](https://github.com/simple-login/app/commit/2ca01e50) | Consider an hourly email-log task if the daily cleanup causes a load spike. Keep this fork’s MySQL ordered batch deletes. The branch uses PostgreSQL statement timeouts and changes the schedule for other cleanup work too. |
 | [perf/mailbox-domain-index](https://github.com/simple-login/app/commit/d26293b2) and [contact indexes](https://github.com/simple-login/app/commit/49771e5b) | Already covered by the MySQL baseline. Check `ix_mailbox_verified_email_domain`, `ix_contact_user_id_id` and `ix_domain_deleted_alias_email` before considering changes. |
 | [S3 IAM role support](https://github.com/simple-login/app/commit/57b0f29d) and [quarantine ownership on transfer](https://github.com/simple-login/app/commit/3ada906a) | Both behaviors already exist in the fork. |
