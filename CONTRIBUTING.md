@@ -1,7 +1,4 @@
-Thanks for taking the time to contribute! 🎉👍
-
-Before working on a new feature, please get in touch with us at dev[at]simplelogin.io to avoid duplication.
-We can also discuss the best way to implement it.
+# Contributing to the SimpleLogin fork
 
 This fork uses Flask, Python 3.12 and MySQL 8.4. The PostgreSQL migration history in `migrations/versions_pg` is archived.
 
@@ -11,58 +8,50 @@ This fork uses Flask, Python 3.12 and MySQL 8.4. The PostgreSQL migration histor
     <img src="./docs/archi.png" height="450px">
 </p>
 
-SimpleLogin backend consists of 2 main components:
-
-- the `webapp` used by several clients: the web app, the browser extensions (Chrome & Firefox for now), OAuth clients (apps that integrate "Sign in with SimpleLogin" button) and mobile apps.
-
-- the `email handler`: implements the email forwarding (i.e. alias receiving email) and email sending (i.e. alias sending email).
+The web app serves the dashboard, API and OAuth clients. The email handler
+forwards mail and routes replies. The job runner processes queued work,
+and the scheduler runs periodic tasks. The [code map](docs/code-structure.md)
+links each service to its entry point.
 
 ## Install dependencies
 
-The project requires:
-- Python 3.12 and uv to manage dependencies
-- Node 22 for front-end.
-- MySQL 8.4, Redis and Docker for integration tests
-
-First, install all dependencies by running the following command.
-Feel free to use `virtualenv` or similar tools to isolate development environment.
+Use Python 3.12 with uv and Node.js 24 LTS for local development. The test
+helpers use Docker to start MySQL 8.4. Redis setup is covered under
+[Run tests](#run-tests). On macOS, install GnuPG and the native build
+dependencies with Homebrew.
 
 ```bash
-uv sync
+brew install pkg-config libffi openssl uv gnupg
 ```
 
-On Mac, sometimes you might need to install some other packages via `brew`:
+Install the locked packages from the repository root. Keep npm install
+scripts enabled to build the Sentry browser bundle.
 
 ```bash
-brew install pkg-config libffi openssl uv
+uv sync --locked
+npm ci --prefix static
 ```
 
-You also need to install `gpg` tool, on Mac it can be done with:
+If building [pyre2](https://github.com/andreasvc/pyre2) fails on macOS,
+install its native dependencies and retry.
 
 ```bash
-brew install gnupg
-```
-
-If you see the `pyre2` package in the error message, you might need to install its dependencies with `brew`.
-More info on https://github.com/andreasvc/pyre2
-
-```bash
-brew install -s re2 pybind11
+brew install re2 pybind11
+uv sync --locked
 ```
 
 ## Linting and static analysis
 
-We use pre-commit to run all our linting and static analysis checks. Please run
+Install the Git hooks to check staged files before each commit.
 
 ```bash
-uv run pre-commit install
+uv run --locked pre-commit install
 ```
-
-To install it in your development environment.
 
 ## Run tests
 
-Tests use a local Redis instance with TCP and Unix socket access.
+Run the dashboard tests with `npm test --prefix static`. The Python suite
+uses a local Redis instance with TCP and Unix socket access.
 Use a dedicated instance. Skip this setup if one is already listening on both endpoints.
 
 ```bash
@@ -97,16 +86,11 @@ uv run --locked pytest
 
 ## Run the code locally
 
-Use Node.js 24 LTS to install the locked npm packages and run the dashboard tests. Keep install scripts enabled to build the Sentry browser bundle.
+After [installing dependencies](#install-dependencies), create a local
+configuration if you do not already have one.
 
 ```bash
-npm ci --prefix static
-```
-
-To run the code locally, please create a local setting file based on `example.env`:
-
-```
-cp example.env .env
+cp -n example.env .env
 ```
 
 Run the development database on the separate port used by `example.env`.
@@ -132,21 +116,15 @@ You might need to change the `.env` file for developing certain features. This f
 
 ## Database migration
 
-The database migration is handled by `alembic`
-
-Whenever the model changes, a new migration has to be created.
-
-If you have Docker installed, you can create the migration by the following script:
+For model changes that affect the schema, generate an Alembic revision.
+The helper starts a disposable MySQL instance and applies the current
+migrations before comparing the schema with the models.
 
 ```bash
 sh scripts/new-migration.sh
 ```
 
-Make sure to review the migration script before committing it.
-Sometimes (very rarely though), the automatically generated script can be incorrect.
-
-The migration helper starts a disposable MySQL instance and runs the current
-Alembic chain there before generating a revision.
+Review the generated SQL operations and test the migration before committing it.
 
 ## Reset database
 
@@ -156,51 +134,28 @@ These commands **erase all data** in their named local containers above.
 
 ## Code structure
 
-The repo consists of the four following entry points:
-
-- `wsgi.py` and `server.py`: the webapp.
-- `email_handler.py`: the email handler.
-- `job_runner.py`: the job runner.
-- `cron.py`: the cronjob.
-
-Here are the small sum-ups of the directory structures and their roles:
-
-- `app/`: main Flask app. It is structured into different packages representing different features like oauth, api, dashboard, etc.
-- `local_data/`: contains files to facilitate the local development. They are replaced during the deployment.
-- `migrations/`: generated by flask-migrate. Edit these files will be only edited when you spot (very rare) errors on the database migration files.
-- `static/`: files available at `/static` url.
-- `templates/`: contains both html and email templates.
-- `tests/`: tests. We don't really distinguish unit, functional or integration test. A test is simply here to make sure a feature works correctly.
+Use the [code map](docs/code-structure.md) to find service entry points,
+dashboard templates, sender rules, signing code and the relevant tests.
 
 ## Pull request
 
-The code is formatted using [ruff](https://github.com/astral-sh/ruff), to format the code, simply run
-
-```
-uv run ruff format .
-```
-
-Run the linter and check package compatibility before opening a pull request.
+The fork ships from `main`. Run the [test suite](#run-tests) and the checks
+below before publishing application changes. GitHub Actions is paused on
+the fork. Use the same checks when preparing an upstream pull request.
 
 ```bash
 uv run --locked ruff check
+uv run --locked ruff format --check
+uv run --locked djlint --check templates
 uv pip check
 uv audit --locked
 npm audit --prefix static
 npm test --prefix static
 ```
 
-For HTML templates, we use `djlint`. Before creating a pull request, please run
-
-```bash
-uv run djlint --check templates
-```
-
-If some files aren't properly formatted, you can format all files with
-
-```bash
-uv run djlint --reformat .
-```
+Use `uv run --locked ruff format` for Python and
+`uv run --locked djlint --reformat templates` for HTML. Review the diff
+before committing.
 
 ## Test sending email
 

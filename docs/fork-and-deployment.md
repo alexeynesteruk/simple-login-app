@@ -38,9 +38,10 @@ completed that import.
 
 ## Syncing with upstream
 
-Read the [December 27 review and upgrade checks](upstream-review.md) before
-releasing the changes after `f19d65bc0c84`. This update includes a schema
-migration and a change to how email suppression is configured.
+The [changelog](../CHANGELOG) records deployed builds. The
+[December 27 review](upstream-review.md) lists the selected upstream
+changes and the [upgrade checks](upstream-review.md#upgrade-checks)
+for installations still on `f19d65bc0c84`.
 
 ```bash
 git remote add upstream https://github.com/simple-login/app.git   # once
@@ -138,13 +139,17 @@ systemctl enable --now sl-mail-domains.timer
 
 ### Service checks
 
-Run on Alpha with administrative privileges.
+Use the deployed commit when investigating a production issue. A push to
+`main` alone does not replace the running image. Run these checks on Alpha
+with administrative privileges.
 
 ```bash
 cd /opt/simplelogin
 docker compose config --quiet
 docker compose ps
 docker compose images
+cat release
+grep '^SL_RELEASE=' .env
 docker exec sl-app python -c 'from app.build_info import SHA1, VERSION; print(SHA1, VERSION)'
 docker exec sl-app python -m scripts.http_probe
 docker exec sl-email python scripts/smtp_probe.py health
@@ -169,8 +174,13 @@ curl -fsS --resolve app.31415926.xyz:443:127.0.0.1 https://app.31415926.xyz/vers
 Expect the old relay to be inactive and disabled. Postfix should report
 `myhostname = smtp.31415926.xyz`, an empty `relayhost`, and the local
 transport `smtp:[127.0.0.1]:20381` for the domain. Check that the release
-tag reported by `/version` matches `SL_RELEASE`, and that `/git` returns
-the full commit used to build the image.
+tag reported by `/version` matches `SL_RELEASE` and the image tag for all
+four services. The full commit at `/git` should match `SHA1` in the image.
+During rollout, `release` retains the previous tag until verification passes.
+After an OpenID key change, verify a test signature using the public key
+at `/jwks` and confirm that the DKIM files are unchanged.
+
+### Backups and restore checks
 
 Keep database credentials, keys, SQL dumps, and uploaded files private.
 Before each release, make a consistent encrypted backup of the SimpleLogin
@@ -181,15 +191,24 @@ other schemas on the shared service untouched.
 ```bash
 set -euo pipefail
 umask 077
+dump="simplelogin-$(date -u +%Y%m%dT%H%M%SZ).sql.gz.gpg"
 mysqldump --defaults-extra-file="$HOME/.simplelogin-mysql.cnf" \
   --single-transaction --no-tablespaces --set-gtid-purged=OFF \
-  --column-statistics=0 --hex-blob simplelogin | gzip > "simplelogin-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+  --column-statistics=0 --hex-blob simplelogin | gzip -c | \
+  gpg --symmetric --cipher-algo AES256 --compress-algo none --output "$dump"
+gpg --decrypt "$dump" | gzip -t
 ```
 
-Use the MySQL client on a host with the private endpoint mapping, a CA
-bundle and `ssl-mode=VERIFY_IDENTITY`. Include `data/`, the protected
-environment files, signing keys, Compose manifest and curated schedule in
-the recovery set. Test restoring the dump into a disposable database.
+Run the example on a backup host with the MySQL client, GnuPG, the private
+endpoint mapping, a CA bundle and `ssl-mode=VERIFY_IDENTITY`. Store the
+passphrase separately. Keep an encrypted copy of `data/`, both environment
+files, signing keys, CA certificate, Compose manifest, `release` and the
+curated schedule. Refresh this copy after a key or configuration change.
+
+Restore the database into an isolated MySQL 8.4 instance. Compare its
+Alembic revision, table count and alias count with the source at backup
+time. Check that the restored signing pair matches and that private files
+retain owner-only access. Keep a verified copy off the VM.
 
 ### Subsequent releases
 
@@ -245,11 +264,22 @@ image. Set `SL_RELEASE` in `.env` to the new 12-character tag. Compare
 `docker compose run --rm --no-deps app alembic heads`. Check for changes to
 the Compose manifest, mounts and host services before replacing containers.
 
-**Unchanged schema.** Skip the migration. Keep web access available during
-replacement and let Postfix queue mail while the handler restarts. Recreate
-one service at a time with `docker compose up -d --no-deps --pull never SERVICE`.
-Wait for healthy web and mail probes, then verify both background processes
-are running without restarts. If startup fails, restore the previous
+**Unchanged schema.** Skip the migration. Recreate one service at a time.
+Allow for the 75-second shutdown grace period on each service. Postfix can
+queue incoming mail while the handler restarts.
+
+```bash
+set -e
+cd /opt/simplelogin
+for service in app email job-runner cron; do
+  docker compose up -d --no-deps --pull never --wait --wait-timeout 120 "$service"
+done
+docker compose ps
+```
+
+Compose checks readiness for the web and email containers. Verify that the
+job runner and scheduler stay running without restarts and that the next
+five-minute retry job succeeds. If startup fails, restore the previous
 `SL_RELEASE` and recreate affected services with the previous image.
 Preserve any newly provisioned signing keys and their paths during an image
 rollback. Never restore a public development key as a production identity.

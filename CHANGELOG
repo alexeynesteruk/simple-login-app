@@ -1,10 +1,34 @@
 # Changelog
 
-All notable changes to SimpleLogin will be documented in this file.
-The version corresponds to SimpleLogin Docker `image tag`.
+## Fork releases
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+VM-alpha images use the first 12 characters of the deployed Git commit as
+the Docker tag. Documentation updates can move `main` ahead of production.
+See the [release checks](docs/fork-and-deployment.md#service-checks) to
+identify the running build.
+
+### [2baf72a8b00a](https://github.com/alexeynesteruk/simple-login-app/commit/2baf72a8b00a4f5f198f40d99addfb6067e93157) — 2026-12-27
+
+- Combined exact sender-domain blocks and new-contact patterns in
+  [Settings](docs/dashboard.md#sender-blocking). Existing rules still apply.
+- Improved dark mode contrast, narrow-screen layouts and keyboard access.
+- Added an opt-in [signing key generator](docs/key-generation.md) for
+  self-hosting. VM-alpha switched to a dedicated OpenID key pair. Clients
+  caching the previous key may need to refresh from `/jwks`. DKIM was unchanged.
+- Reused the job runner's Flask app and released database sessions before
+  idle waits. The MySQL schema stayed at `14fd8b2a0c73`.
+
+### [bbd25a295d0a](https://github.com/alexeynesteruk/simple-login-app/commit/bbd25a295d0a6aaa52c4e099e08f34b45b04a301) — 2026-12-27
+
+- Merged upstream through `3e41a968` and adapted the changes to MySQL 8.4.
+- Updated authentication, contact limits, mail retries and domain cleanup.
+- Migrated to `14fd8b2a0c73` for exact identifier comparisons and larger
+  event payloads. Review the [upgrade checks](docs/upstream-review.md#upgrade-checks)
+  for mail suppression settings and rollback constraints.
+
+## Historical upstream releases
+
+The entries below use upstream's numbered Docker image tags.
 
 ## [3.4.0] - 2021-04-06
 Support ARM arch
