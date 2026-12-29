@@ -5,6 +5,14 @@ This fork (`alexeynesteruk/simple-login-app`) is a public GitHub fork of
 upstream history plus locally merged pull requests that were still open
 upstream at sync time.
 
+## Dashboard build
+
+Development and CI use Node 26.15.1 from [`.node-version`](../.node-version).
+Update the pinned Alpine image in the Dockerfile at the same time. Run
+`npm ci` and `npm test` in `static/`. Node builds the dashboard assets
+and stays out of the Python runtime image. The application currently
+requires Python 3.12.x as specified by `pyproject.toml`.
+
 ## December 29, 2026 deployment
 
 VM-alpha runs the web app, email handler, job runner and scheduler on
