@@ -16,7 +16,7 @@
 **GitHub Actions is paused on this fork.** Run tests locally. Pushes and pull requests do not run hosted checks, and the `build-image` label does not publish a Docker image.
 
 The [guide index](docs/README.md) covers setup, mail delivery and upgrades.
-See the [changelog](CHANGELOG) for pending changes and deployed releases. Use the
+See the [changelog](CHANGELOG) for deployed releases and the
 [release checks](docs/fork-and-deployment.md#service-checks) to identify
 the running build. The [code map](docs/code-structure.md) and
 [test instructions](CONTRIBUTING.md#run-tests) cover local development.

@@ -5,20 +5,31 @@ This fork (`alexeynesteruk/simple-login-app`) is a public GitHub fork of
 upstream history plus locally merged pull requests that were still open
 upstream at sync time.
 
-VM-alpha runs the web app, email handler, job runner and scheduler in
-Docker. Production uses the `simplelogin` schema on the shared OCI MySQL
-HeatWave Free instance over a private TLS connection. The December 27 sync
-advanced the schema from `f19d65bc0c84` to `14fd8b2a0c73`. The subsequent
-[dashboard changes](dashboard.md), signing key setup and worker update
-use that same schema.
+## December 29, 2026 deployment
+
+VM-alpha runs the web app, email handler, job runner and scheduler on
+ARM64 image [`simplelogin/app:5f746e8c0d10`](https://github.com/alexeynesteruk/simple-login-app/commit/5f746e8c0d1047cc56952fafa7198943ee62ee70).
+The previous image was `2baf72a8b00a`. Production uses the `simplelogin`
+schema on shared OCI MySQL HeatWave Free over a private TLS connection.
+The release retained the December 27 Alembic revision `14fd8b2a0c73`.
+It required no migration or key rotation.
+
+The pre-deployment backup restored successfully in isolated MySQL 8.4.
+All four services started automatically after a host reboot. The web and
+SMTP readiness checks passed. The scheduler completed its next five-minute
+retry job. The public health check returned `success`, and the version and
+Git endpoints matched the image. Use the [service checks](#service-checks)
+to verify the running build after later documentation commits.
+
+## Mail and web routing
 
 **The migration is complete.** Both `app.31415926.xyz` and
 `smtp.31415926.xyz` have DNS-only A records for VM-alpha. The domain's MX
 is `10 smtp.31415926.xyz`. The PTR matches the SMTP hostname and the single
-SPF record is `v=spf1 mx ~all`. Direct forwarding and reverse-alias replies
-passed SPF, DKIM and DMARC at Gmail. The former mail host has
-been repurposed. Recovery depends on verified archives and current MySQL
-backups.
+SPF record is `v=spf1 mx ~all`. During the December 12 cutover,
+forwarding and reverse-alias replies passed SPF, DKIM and DMARC at Gmail.
+The former mail host was retired. Recovery depends on verified archives
+and current MySQL backups.
 
 Keep the custom-domain instructions in `simplelogin.env` aligned with
 the live MX. The trailing dot makes the mail server a fully qualified name.
@@ -40,7 +51,7 @@ completed that import.
 
 ## Syncing with upstream
 
-The [changelog](../CHANGELOG) separates pending changes from deployed builds. The
+The [changelog](../CHANGELOG) lists the deployed builds. The
 [December 27 review](upstream-review.md) lists the selected upstream
 changes and the [upgrade checks](upstream-review.md#upgrade-checks)
 for installations still on `f19d65bc0c84`.
@@ -157,6 +168,10 @@ docker exec sl-app python -m scripts.http_probe
 docker exec sl-email python scripts/smtp_probe.py health
 docker exec sl-email python scripts/smtp_probe.py ready
 docker exec sl-app alembic current
+docker logs --timestamps --since "$(docker inspect -f '{{.State.StartedAt}}' sl-cron)" sl-cron 2>&1 |
+  grep -F 'SimpleLogin send unsent emails: reporting success' | tail -1
+find data/unsent -maxdepth 1 -type f | wc -l
+if test -d data/unsent/failed; then find data/unsent/failed -type f | wc -l; fi
 systemctl is-active postfix@- sl-mail-domains.timer certbot.timer
 systemctl show sl-alpha-relay.service -p ActiveState -p UnitFileState
 systemctl show sl-mail-domains.service -p Result -p ExecMainExitTimestamp
@@ -179,6 +194,10 @@ transport `smtp:[127.0.0.1]:20381` for the domain. Check that the release
 tag reported by `/version` matches `SL_RELEASE` and the image tag for all
 four services. The full commit at `/git` should match `SHA1` in the image.
 During rollout, `release` retains the previous tag until verification passes.
+Wait for a successful retry job since the scheduler last started. Compare
+the Postfix queue and retry storage with their pre-release state. The
+scheduler skips the `failed/` archive, so count active files separately.
+
 After an OpenID key change, verify a test signature using the public key
 at `/jwks` and confirm that the DKIM files are unchanged.
 

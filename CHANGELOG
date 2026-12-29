@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased · December 29, 2026
+## Fork releases
 
+VM-alpha images use the first 12 characters of the deployed Git commit as
+the Docker tag. Documentation updates can move `main` ahead of production.
+See the [release checks](docs/fork-and-deployment.md#service-checks) to
+identify the running build.
+
+### [5f746e8c0d10](https://github.com/alexeynesteruk/simple-login-app/commit/5f746e8c0d1047cc56952fafa7198943ee62ee70) — 2026-12-29
+
+- Deployed the native ARM64 image to the web app, email handler, job
+  runner and scheduler on VM-alpha. The schema stayed at `14fd8b2a0c73`.
+  The signing keys and mail routing were unchanged.
 - Updated the Python and npm lockfiles, including Flask-Admin, Flask-CORS,
   boto3, djLint, Sentry, Bootstrap 5 and jQuery 4. [Build a fresh image](docs/build-image.md)
   so the dashboard templates and scripts ship together.
@@ -11,14 +21,7 @@
 - Restricted the API cross-origin rule to the API path. Alias updates require
   [JSON booleans](docs/api.md#patch-apialiasesalias_id) for PGP and pinning.
 - Updated the build and test workflows and excluded development packages
-  from the runtime image. No migration is needed from `14fd8b2a0c73`.
-
-## Fork releases
-
-VM-alpha images use the first 12 characters of the deployed Git commit as
-the Docker tag. Documentation updates can move `main` ahead of production.
-See the [release checks](docs/fork-and-deployment.md#service-checks) to
-identify the running build.
+  from the runtime image.
 
 ### [2baf72a8b00a](https://github.com/alexeynesteruk/simple-login-app/commit/2baf72a8b00a4f5f198f40d99addfb6067e93157) — 2026-12-27
 
