@@ -484,7 +484,7 @@ def create_simplelogin_app():
         flask_profiler.init_app(app)
 
     # enable CORS on /api endpoints
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    CORS(app, resources={r"^/api(?:/|$)": {"origins": "*"}})
 
     # set session to permanent so user stays signed in after quitting the browser
     # the cookie is valid for 7 days

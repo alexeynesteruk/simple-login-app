@@ -20,6 +20,11 @@ runner and scheduler process background work.
   New-contact rules use [sender_blacklist.py](../app/sender_blacklist.py).
   [Sender blocking tests](../tests/dashboard/test_sender_blocking.py) cover
   the path from form submission to mail handling.
+- **Dashboard controls.** [Alias switches](../static/js/alias-switches.js)
+  handle forwarding, contact blocking, PGP and pinning. [Alias edits](../static/js/index.js)
+  keep note, name and mailbox requests in order. The Tabler stylesheet
+  works with Bootstrap 5 JavaScript and `data-bs-*` attributes. Keep
+  Flask-Admin's Bootstrap 4 templates separate.
 - **Theme.** [The base template](../templates/base.html) reads the cookie
   before first paint. [theme.js](../static/js/theme.js) handles the button,
   and [darkmode.css](../static/darkmode.css) defines the palette. Browser

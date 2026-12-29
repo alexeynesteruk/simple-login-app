@@ -10,11 +10,11 @@
         {{ alias_trash_count }} Deleted alias
         <a class="ml-3 text-info"
            style="font-size: 12px"
-           data-toggle="collapse"
+           data-bs-toggle="collapse"
            href="#howtouse"
            role="button"
            aria-expanded="false"
-           aria-controls="collapseExample">
+           aria-controls="howtouse">
           How to use <i class="fe fe-chevrons-down"></i>
         </a>
       </h1>
@@ -33,7 +33,7 @@
             {{ form.csrf_token }}
             <input type="hidden" name="action" value="restore-all">
             <span id="restore-all-btn"
-                  data-toggle="tooltip"
+                  data-bs-toggle="tooltip"
                   title="Restore all alias from the trash"
                   class="btn btn-primary mr-2">
               <i class="fa fa-undo"></i> Restore all alias from trash
@@ -46,7 +46,7 @@
               {{ form.csrf_token }}
               <input type="hidden" name="action" value="trash-all">
               <span id="delete-all-btn"
-                    data-toggle="tooltip"
+                    data-bs-toggle="tooltip"
                     title="Delete all trashed alias"
                     class="btn btn-danger">
                 <i class="fa fa-ban"></i> Permanently delete all trashed aliases
@@ -78,7 +78,7 @@
                 {{ form.csrf_token }}
                 <input type="hidden" name="action" value="restore-one">
                 <input type="hidden" name="alias_id" value="{{ alias.id }}">
-                <button data-toggle="tooltip" class="btn btn-primary btn-sm">
+                <button data-bs-toggle="tooltip" class="btn btn-primary btn-sm">
                   <i class="fa fa-share"></i> Restore alias
                 </button>
               </form>

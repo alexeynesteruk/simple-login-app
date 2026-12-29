@@ -461,3 +461,55 @@ def test_admin_disabled_mailbox_not_in_form_list(flask_client):
     # Check that admin-disabled mailbox is NOT in the page
     # (it should be filtered from the mailbox list)
     assert b"disabled@gmail.com" not in r.data or b"Disabled by admin" in r.data
+
+
+def test_invalid_custom_alias_fields_leave_no_rows(flask_client):
+    user = login(flask_client)
+    suffix = f".{random_word()}@{EMAIL_DOMAIN}"
+    data = {
+        "signed-alias-suffix": signer.sign(suffix).decode(),
+        "mailboxes": [user.default_mailbox_id],
+    }
+    url = url_for("dashboard.custom_alias")
+    response = flask_client.post(url, data=data, follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Only lowercase letters" in response.data
+
+    response = flask_client.post(
+        url,
+        data={**data, "prefix": "example", "note": "😅" * 16384},
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert b"65535 bytes" in response.data
+
+    data.update(prefix="example", mailboxes=[f"{user.default_mailbox_id}extra"])
+    response = flask_client.post(url, data=data, follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Something went wrong" in response.data
+    assert Alias.get_by(email=f"example{suffix}") is None
+
+
+def test_custom_alias_deduplicates_mailboxes_in_order(flask_client):
+    user = login(flask_client)
+    extra = Mailbox.create(user_id=user.id, email="extra@example.org", verified=True)
+    Session.commit()
+    suffix = f".{random_word()}@{EMAIL_DOMAIN}"
+    response = flask_client.post(
+        url_for("dashboard.custom_alias"),
+        data={
+            "prefix": "example",
+            "signed-alias-suffix": signer.sign(suffix).decode(),
+            "mailboxes": [
+                extra.id,
+                user.default_mailbox_id,
+                extra.id,
+                user.default_mailbox_id,
+            ],
+        },
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    alias = Alias.get_by(email=f"example{suffix}")
+    assert alias.mailbox_id == extra.id
+    assert [mb.id for mb in alias._mailboxes] == [user.default_mailbox_id]

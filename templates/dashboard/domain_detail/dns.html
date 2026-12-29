@@ -16,12 +16,12 @@
           {% if custom_domain.ownership_verified %}
 
             <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="Domain Ownership Verified">✅</span>
+                  data-bs-toggle="tooltip"
+                  title="Domain Ownership Verified">✅</span>
           {% else %}
             <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="Domain Ownership Required">🚫</span>
+                  data-bs-toggle="tooltip"
+                  title="Domain Ownership Required">🚫</span>
           {% endif %}
         </div>
         {% if not custom_domain.ownership_verified %}
@@ -35,7 +35,7 @@
             <br />
             Domain: {{ custom_domain.domain }} or <b>@</b>
             <br />
-            Value: <em data-toggle="tooltip"
+            Value: <em data-bs-toggle="tooltip"
                        title="Click to copy"
                        class="clipboard"
                        data-clipboard-text="{{ ownership_records.recommended }}">{{ ownership_records.recommended }}</em>
@@ -74,13 +74,11 @@
           1. MX record
           {% if custom_domain.verified %}
 
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="MX Record Verified">✅</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="MX Record Verified">✅</span>
           {% else %}
             <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="MX Record Not Verified">🚫</span>
+                  data-bs-toggle="tooltip"
+                  title="MX Record Not Verified">🚫</span>
           {% endif %}
         </div>
         <div class="mb-2">
@@ -101,7 +99,7 @@
             <br />
             Priority: {{ prio }}
             <br />
-            Target: <em data-toggle="tooltip"
+            Target: <em data-bs-toggle="tooltip"
                         title="Click to copy"
                         class="clipboard"
                         data-clipboard-text="{{ expected_mx_records[prio].recommended }}">{{ expected_mx_records[prio].recommended }}</em>
@@ -145,13 +143,9 @@
           2. SPF (Optional)
           {% if custom_domain.spf_verified %}
 
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="SPF Verified">✅</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="SPF Verified">✅</span>
           {% else %}
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="SPF Not Verified">🚫</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="SPF Not Verified">🚫</span>
           {% endif %}
         </div>
         <div>
@@ -174,7 +168,7 @@
           <b>@</b>
           <br />
           Value:
-          <em data-toggle="tooltip"
+          <em data-bs-toggle="tooltip"
               title="Click to copy"
               class="clipboard"
               data-clipboard-text="{{ spf_record }}">{{ spf_record }}</em>
@@ -214,13 +208,9 @@
           3. DKIM (Optional)
           {% if custom_domain.dkim_verified %}
 
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="SPF Verified">✅</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="DKIM Verified">✅</span>
           {% else %}
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="DKIM Not Verified">🚫</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="DKIM Not Verified">🚫</span>
           {% endif %}
         </div>
         <div>
@@ -242,13 +232,13 @@
           <div class="mb-2 p-3 dns-record">
             Record: CNAME
             <br />
-            Domain: <em data-toggle="tooltip"
+            Domain: <em data-bs-toggle="tooltip"
                         title="Click to copy"
                         class="clipboard"
                         data-clipboard-text="{{ dkim_prefix }}">{{ dkim_prefix }}</em>
             <br />
             Value:
-            <em data-toggle="tooltip"
+            <em data-bs-toggle="tooltip"
                 title="Click to copy"
                 class="clipboard"
                 data-clipboard-text="{{ dkim_cname_value.recommended }}."
@@ -310,13 +300,9 @@
           4. DMARC (Optional)
           {% if custom_domain.dmarc_verified %}
 
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="DMARC Verified">✅</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="DMARC Verified">✅</span>
           {% else %}
-            <span class="cursor"
-                  data-toggle="tooltip"
-                  data-original-title="DMARC Not Verified">🚫</span>
+            <span class="cursor" data-bs-toggle="tooltip" title="DMARC Not Verified">🚫</span>
           {% endif %}
         </div>
         <div>
@@ -333,13 +319,13 @@
         <div class="mb-2 p-3 dns-record">
           Record: TXT
           <br />
-          Domain: <em data-toggle="tooltip"
+          Domain: <em data-bs-toggle="tooltip"
                       title="Click to copy"
                       class="clipboard"
                       data-clipboard-text="_dmarc">_dmarc</em>
           <br />
           Value:
-          <em data-toggle="tooltip"
+          <em data-bs-toggle="tooltip"
               title="Click to copy"
               class="clipboard"
               data-clipboard-text="{{ dmarc_record }}">{{ dmarc_record }}</em>

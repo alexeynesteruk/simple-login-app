@@ -10,11 +10,11 @@
         Sign in with SimpleLogin (SIWSL)
         <a class="ml-3 text-info"
            style="font-size: 12px"
-           data-toggle="collapse"
+           data-bs-toggle="collapse"
            href="#howtouse"
            role="button"
            aria-expanded="false"
-           aria-controls="collapseExample">
+           aria-controls="howtouse">
           How to use <i class="fe fe-chevrons-down"></i>
         </a>
       </h1>
@@ -76,11 +76,11 @@
               <a href="{{ url_for('developer.client_detail', client_id=client.id) }}">{{ client.name }}</a>
               {% if client.approved %}
 
-                <span class="cursor" data-toggle="tooltip" data-original-title="Approved">✅</span>
+                <span class="cursor" data-bs-toggle="tooltip" title="Approved">✅</span>
               {% else %}
                 <span class="cursor"
-                      data-toggle="tooltip"
-                      data-original-title="In Dev mode. Please contact us to publish your app.">
+                      data-bs-toggle="tooltip"
+                      title="In Dev mode. Please contact us to publish your app.">
                   <a href="{{ url_for('developer.client_detail', client_id=client.id) }}"
                      class="text-decoration-none">🚫</a>
                 </span>

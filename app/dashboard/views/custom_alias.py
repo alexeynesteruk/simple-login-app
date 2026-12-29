@@ -10,6 +10,7 @@ from app.alias_suffix import (
     verify_prefix_suffix,
 )
 from app.alias_utils import check_alias_prefix
+from app.api.alias_validation import alias_input_error
 from app.config import (
     ALIAS_LIMIT,
 )
@@ -20,7 +21,6 @@ from app.log import LOG
 from app.models import (
     Alias,
     DeletedAlias,
-    Mailbox,
     AliasMailbox,
     DomainDeletedAlias,
 )
@@ -50,14 +50,16 @@ def custom_alias():
             break
 
     csrf_form = CSRFValidationForm()
-    mailboxes = [mb for mb in current_user.mailboxes() if not mb.is_admin_disabled()]
+    # Only the signed-in user's verified mailboxes are eligible. Match the exact
+    # option values instead of asking MySQL to coerce arbitrary form strings.
+    verified = {str(mb.id): mb for mb in current_user.mailboxes()}
 
     if request.method == "POST":
         if not csrf_form.validate():
             flash("Invalid request", "warning")
             return redirect(request.url)
-        alias_prefix = request.form.get("prefix").strip().lower().replace(" ", "")
-        signed_alias_suffix = request.form.get("signed-alias-suffix")
+        alias_prefix = request.form.get("prefix", "").strip().lower().replace(" ", "")
+        signed_alias_suffix = request.form.get("signed-alias-suffix", "")
         mailbox_ids = request.form.getlist("mailboxes")
         alias_note = request.form.get("note")
 
@@ -69,15 +71,14 @@ def custom_alias():
             )
             return redirect(request.url)
 
-        # check if mailbox is not tempered with
+        if error := alias_input_error({"note": alias_note}):
+            flash(error, "error")
+            return redirect(request.url)
+
         mailboxes = []
-        for mailbox_id in mailbox_ids:
-            mailbox = Mailbox.get(mailbox_id)
-            if (
-                not mailbox
-                or mailbox.user_id != current_user.id
-                or not mailbox.verified
-            ):
+        for mailbox_id in dict.fromkeys(mailbox_ids):
+            mailbox = verified.get(mailbox_id)
+            if mailbox is None:
                 flash("Something went wrong, please retry", "warning")
                 return redirect(request.url)
             if mailbox.is_admin_disabled():
@@ -177,6 +178,6 @@ def custom_alias():
         user_custom_domains=user_custom_domains,
         alias_suffixes=alias_suffixes,
         at_least_a_premium_domain=at_least_a_premium_domain,
-        mailboxes=mailboxes,
+        mailboxes=[mb for mb in verified.values() if not mb.is_admin_disabled()],
         csrf_form=csrf_form,
     )

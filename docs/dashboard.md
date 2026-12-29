@@ -1,5 +1,18 @@
 # Dashboard settings
 
+## Aliases and contacts
+
+Select **New Custom Alias**, enter a prefix and select at least one
+mailbox. Select **Create** or press Ctrl+Enter to submit the form.
+On an alias card, **More** opens the display name and mailbox controls.
+Notes and display names save when you leave the field.
+
+Open **Contacts** to control individual senders. A switch in the on
+position allows that sender to reach the alias, subject to other mail
+rules. While a change is being saved, the switch is unavailable. If a
+request fails, the previous setting reappears. Refresh to confirm the
+server state before trying again.
+
 ## Sender blocking
 
 Open **Settings → Sender blocking**. Enter a domain such as `example.org`,

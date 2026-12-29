@@ -9,11 +9,11 @@
       Referrals
       <a class="ml-3 text-info"
          style="font-size: 12px"
-         data-toggle="collapse"
+         data-bs-toggle="collapse"
          href="#howtouse"
          role="button"
          aria-expanded="false"
-         aria-controls="collapseExample">
+         aria-controls="howtouse">
         How to use <i class="fe fe-chevrons-down"></i>
       </a>
     </h1>
@@ -102,7 +102,7 @@
           You can also use the referral code <b>{{ referral.code }}</b> when sharing any link on SimpleLogin.
           <br />
           Just append
-          <em data-toggle="tooltip"
+          <em data-bs-toggle="tooltip"
               title="Click to copy"
               class="clipboard"
               data-clipboard-text="{{ '?slref=' + referral.code }}"

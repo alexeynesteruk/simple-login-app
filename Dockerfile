@@ -1,5 +1,5 @@
 # Install npm packages
-FROM node:22-alpine AS npm
+FROM node:24-alpine AS npm
 WORKDIR /code
 COPY ./static/package*.json /code/static/
 RUN cd /code/static && npm ci --omit=dev
@@ -39,7 +39,7 @@ RUN case "$(dpkg --print-architecture)" in \
     && rm -f uv.tar.gz \
     && uv python install `cat .python-version` \
     && export CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-    && uv sync --locked \
+    && uv sync --locked --no-dev \
     && apt-get autoremove -y \
     && apt-get purge -y curl netcat-traditional build-essential pkg-config cmake ninja-build python3-dev clang\
     && apt-get autoremove -y \

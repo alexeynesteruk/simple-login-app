@@ -1,38 +1,3 @@
-$(".enable-disable-alias").change(async function () {
-  let aliasId = $(this).data("alias");
-  let alias = $(this).data("alias-email");
-
-  const oldValue = !this.checked;
-  this.disabled = true;
-  try {
-    let res = await fetch(`/api/aliases/${aliasId}/toggle`, {
-      method: "POST",
-      headers: getHeaders()
-    });
-
-    if (res.ok) {
-      let json = await res.json();
-
-      this.checked = json.enabled;
-      if (json.enabled) {
-        toastr.success(`${alias} is enabled`);
-        $(`#send-email-${aliasId}`).removeClass("disabled");
-      } else {
-        toastr.success(`${alias} is disabled`);
-        $(`#send-email-${aliasId}`).addClass("disabled");
-      }
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-      this.checked = oldValue;
-    }
-  } catch (e) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    this.checked = oldValue;
-  } finally {
-    this.disabled = false;
-  }
-});
-
 function getHeaders() {
   return {
     "Content-Type": "application/json",
@@ -40,95 +5,46 @@ function getHeaders() {
   }
 }
 
-$(".enable-disable-pgp").change(async function (e) {
-  let aliasId = $(this).data("alias");
-  let alias = $(this).data("alias-email");
-  const oldValue = !$(this).prop("checked");
-  let newValue = !oldValue;
+// Serialize writes per field. If edits accumulate during a request, send
+// just the latest committed edit and leave any in-progress typing alone.
+const pendingEdits = new WeakMap();
+
+async function saveAliasText(input, aliasId, field, label) {
+  const saving = pendingEdits.has(input);
+  pendingEdits.set(input, input.value);
+  if (saving) return;
 
   try {
-    let res = await fetch(`/api/aliases/${aliasId}`, {
-      method: "PUT",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        disable_pgp: oldValue,
-      }),
-    });
-
-    if (res.ok) {
-      if (newValue) {
-        toastr.success(`PGP is enabled for ${alias}`);
-      } else {
-        toastr.info(`PGP is disabled for ${alias}`);
+    while (pendingEdits.get(input) !== null) {
+      const value = pendingEdits.get(input);
+      pendingEdits.set(input, null);
+      try {
+        const response = await fetch(`/api/aliases/${aliasId}`, {
+          method: "PUT",
+          headers: getHeaders(),
+          body: JSON.stringify({ [field]: value }),
+        });
+        if (!response.ok) throw new Error("Alias update failed");
+        if (pendingEdits.get(input) === null) {
+          toastr.success(`${label} saved for ${input.dataset.aliasEmail}`);
+        }
+      } catch {
+        if (pendingEdits.get(input) === null) {
+          toastr.error(`Could not save the ${label.toLowerCase()}. Please try again.`);
+        }
       }
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-      // reset to the original value
-      $(this).prop("checked", oldValue);
     }
-  } catch (err) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    // reset to the original value
-    $(this).prop("checked", oldValue);
+  } finally {
+    pendingEdits.delete(input);
   }
-});
+}
 
-$(".pin-alias").change(async function () {
-  let aliasId = $(this).data("alias");
-  let alias = $(this).data("alias-email");
-  const oldValue = !$(this).prop("checked");
-  let newValue = !oldValue;
+function handleNoteChange(aliasId) {
+  return saveAliasText(document.getElementById(`note-${aliasId}`), aliasId, "note", "Description");
+}
 
-  try {
-    let res = await fetch(`/api/aliases/${aliasId}`, {
-      method: "PUT",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        pinned: newValue,
-      }),
-    });
-
-    if (res.ok) {
-      if (newValue) {
-        toastr.success(`${alias} is pinned`);
-      } else {
-        toastr.info(`${alias} is unpinned`);
-      }
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-      // reset to the original value
-      $(this).prop("checked", oldValue);
-    }
-  } catch (e) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    // reset to the original value
-    $(this).prop("checked", oldValue);
-  }
-});
-
-async function handleNoteChange(aliasId) {
-  const noteInput = document.getElementById(`note-${aliasId}`);
-  const note = noteInput.value;
-  const aliasEmail = noteInput.dataset.aliasEmail;
-
-  try {
-    let res = await fetch(`/api/aliases/${aliasId}`, {
-      method: "PUT",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        note: note,
-      }),
-    });
-
-    if (res.ok) {
-      toastr.success(`Description saved for ${aliasEmail}`);
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    }
-  } catch (e) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-  }
-
+function handleDisplayNameChange(aliasId) {
+  return saveAliasText(document.getElementById(`alias-name-${aliasId}`), aliasId, "name", "Display name");
 }
 
 function handleNoteFocus(aliasId) {
@@ -184,31 +100,6 @@ $(".mailbox-select").multipleSelect().each(function () {
     }
   });
 });
-
-async function handleDisplayNameChange(aliasId) {
-  const nameInput = document.getElementById(`alias-name-${aliasId}`);
-  const name = nameInput.value;
-  const aliasEmail = nameInput.dataset.aliasEmail;
-
-  try {
-    let res = await fetch(`/api/aliases/${aliasId}`, {
-      method: "PUT",
-      headers: getHeaders(),
-      body: JSON.stringify({
-        name: name,
-      }),
-    });
-
-    if (res.ok) {
-      toastr.success(`Display name saved for ${aliasEmail}`);
-    } else {
-      toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-    }
-  } catch (e) {
-    toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-  }
-
-}
 
 function handleDisplayNameFocus(aliasId) {
   document.getElementById(`display-name-focus-message-${aliasId}`).classList.remove('d-none');

@@ -13,21 +13,21 @@
       <div class="card">
         <div class="card-body">
           <h3 class="clipboard cursor d-inline-block text-break"
-              data-toggle="tooltip"
+              data-bs-toggle="tooltip"
               title="Click to copy"
               data-clipboard-text="{{ alias.email }}">{{ alias.email }}</h3>
           {% if alias.automatic_creation %}
 
             <p class="mb-0">
               <span class="fa fa-inbox"
-                    data-toggle="tooltip"
+                    data-bs-toggle="tooltip"
                     title=""></span> Alias automatically generated because of an incoming email
             </p>
           {% endif %}
           {% if alias.hibp_breaches | length > 0 %}
 
             <p class="mb-0">
-              <span class="fa fa-warning text-danger" data-toggle="tooltip" title=""></span> Found in {{ alias.hibp_breaches | length }} data breaches. <a href="https://haveibeenpwned.com/account/{{ alias.email }}">Check haveibeenpwned.com for more information <span class="fa fa-external-link"></span>
+              <span class="fa fa-warning text-danger" data-bs-toggle="tooltip" title=""></span> Found in {{ alias.hibp_breaches | length }} data breaches. <a href="https://haveibeenpwned.com/account/{{ alias.email }}">Check haveibeenpwned.com for more information <span class="fa fa-external-link"></span>
               </a>
             </p>
           {% endif %}
@@ -35,7 +35,7 @@
 
             <p class="">
               <span class="fa fa-warning text-warning"
-                    data-toggle="tooltip"
+                    data-bs-toggle="tooltip"
                     title=""></span> Cannot receive emails as the domain doesn't have MX records set up
             </p>
           {% endif %}
@@ -51,27 +51,27 @@
 
                     {{ contact.website_email }}
                     <i class="fa fa-reply mr-2"
-                       data-toggle="tooltip"
+                       data-bs-toggle="tooltip"
                        title="Email reply/sent from alias"></i>
                     {{ email_log.created_at | dt }}
                   {% elif email_log.bounced %}
                     <span class="text-danger">
                       {{ contact.website_email }}
                       <i class="fa fa-warning mr-2"
-                         data-toggle="tooltip"
+                         data-bs-toggle="tooltip"
                          title="Email bounced and cannot be forwarded to your mailbox"></i>
                       {{ email_log.created_at | dt }}
                     </span>
                   {% elif email_log.blocked %}
                     {{ contact.website_email }}
                     <i class="fa fa-ban mr-2 text-danger"
-                       data-toggle="tooltip"
+                       data-bs-toggle="tooltip"
                        title="Email blocked"></i>
                     {{ email_log.created_at | dt }}
                   {% else %}
                     {{ contact.website_email }}
                     <i class="fa fa-paper-plane mr-2"
-                       data-toggle="tooltip"
+                       data-bs-toggle="tooltip"
                        title="Email sent to alias"></i>
                     {{ email_log.created_at | dt }}
                     {% include "partials/toggle_contact.html" %}
@@ -167,7 +167,7 @@
               <a href="{{ url_for('dashboard.alias_contact_manager', alias_id=alias.id) }}"
                  id="send-email-{{ alias.id }}"
                  class="btn btn-sm btn-outline-primary {% if not alias.enabled %}disabled{% endif %}"
-                 data-toggle="tooltip"
+                 data-bs-toggle="tooltip"
                  title="Add new contact, manage your existing contacts">
                 Contacts&nbsp; &nbsp;<i class="fe fe-send"></i>
               </a>

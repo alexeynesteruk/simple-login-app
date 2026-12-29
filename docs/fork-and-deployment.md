@@ -16,7 +16,9 @@ use that same schema.
 `smtp.31415926.xyz` have DNS-only A records for VM-alpha. The domain's MX
 is `10 smtp.31415926.xyz`. The PTR matches the SMTP hostname and the single
 SPF record is `v=spf1 mx ~all`. Direct forwarding and reverse-alias replies
-passed SPF, DKIM and DMARC at Gmail. The former VM is retained for recovery.
+passed SPF, DKIM and DMARC at Gmail. The former mail host has
+been repurposed. Recovery depends on verified archives and current MySQL
+backups.
 
 Keep the custom-domain instructions in `simplelogin.env` aligned with
 the live MX. The trailing dot makes the mail server a fully qualified name.
@@ -38,7 +40,7 @@ completed that import.
 
 ## Syncing with upstream
 
-The [changelog](../CHANGELOG) records deployed builds. The
+The [changelog](../CHANGELOG) separates pending changes from deployed builds. The
 [December 27 review](upstream-review.md) lists the selected upstream
 changes and the [upgrade checks](upstream-review.md#upgrade-checks)
 for installations still on `f19d65bc0c84`.
@@ -214,8 +216,9 @@ retain owner-only access. Keep a verified copy off the VM.
 
 Run the [local tests](../CONTRIBUTING.md#run-tests), commit the release on
 `main` and push it to the fork. Build from the exact published commit.
-Use a clean Git archive to keep local configuration and untracked files out
-of the build context. Set `ALPHA` to the SSH destination for VM-alpha.
+The build host needs Bash, Git, Python 3 and tar. Use a clean Git archive
+to keep local configuration and untracked files out of the build context.
+Set `ALPHA` to the SSH destination for VM-alpha.
 
 ```bash
 set -euo pipefail
@@ -337,5 +340,5 @@ migration. Routine releases use the direct delivery configuration above.
 5. Disable the SSH relay, close its temporary submission port and revoke
    the dedicated forwarding key once no traffic uses the old path.
    Preserve the direct port 25 bridge rule, the new certificate renewal hook,
-   and the last verified recovery set. Retiring the old VM or deleting its
-   disks requires a separate decision.
+   and the last verified recovery set. Verify the archive before repurposing
+   the previous mail host.

@@ -15,7 +15,7 @@ links each service to its entry point.
 
 ## Install dependencies
 
-Use Python 3.12 with uv and Node.js 24 LTS for local development. The test
+Use Python 3.12 with uv and Node.js 24 for local development. The test
 helpers use Docker to start MySQL 8.4. Redis setup is covered under
 [Run tests](#run-tests). On macOS, install GnuPG and the native build
 dependencies with Homebrew.
@@ -40,6 +40,28 @@ brew install re2 pybind11
 uv sync --locked
 ```
 
+## Updating dependencies
+
+Check both the direct requirements and the resolved versions from the
+repository root. Review changes to version ranges in `pyproject.toml` and
+`static/package.json` before updating both lockfiles.
+
+```bash
+uv tree --locked --outdated
+npm outdated --prefix static
+uv lock --upgrade
+uv sync --locked
+npm update --prefix static
+npm ci --prefix static
+```
+
+`npm outdated` exits with status 1 when it finds updates. Some transitive
+dependencies have upper bounds in their parent packages. Use
+`uv tree --locked --invert --package <name>` or
+`npm explain --prefix static <name>` to trace those constraints.
+Commit the manifests and lockfiles together after the
+[checks before pushing](#checks-before-pushing).
+
 ## Linting and static analysis
 
 Install the Git hooks to check staged files before each commit.
@@ -57,7 +79,7 @@ Use a dedicated instance. Skip this setup if one is already listening on both en
 ```bash
 mkdir -p /tmp/redis
 docker run -d --name sl-test-redis --user "$(id -u):$(id -g)" \
-  -p 127.0.0.1:6379:6379 -v /tmp/redis:/run/redis redis:7 redis-server \
+  -p 127.0.0.1:6379:6379 -v /tmp/redis:/run/redis redis:8 redis-server \
   --unixsocket /run/redis/redis.sock --unixsocketperm 700 --save ''
 ```
 
@@ -137,13 +159,14 @@ These commands **erase all data** in their named local containers above.
 Use the [code map](docs/code-structure.md) to find service entry points,
 dashboard templates, sender rules, signing code and the relevant tests.
 
-## Pull request
+## Checks before pushing
 
 The fork ships from `main`. Run the [test suite](#run-tests) and the checks
 below before publishing application changes. GitHub Actions is paused on
 the fork. Use the same checks when preparing an upstream pull request.
 
 ```bash
+uv lock --check
 uv run --locked ruff check
 uv run --locked ruff format --check
 uv run --locked djlint --check templates
@@ -152,6 +175,10 @@ uv audit --locked
 npm audit --prefix static
 npm test --prefix static
 ```
+
+For workflow changes, run `actionlint` with ShellCheck installed. The
+test workflow runs `uv run --locked pytest -c pytest.ci.ini` to generate
+the HTML coverage report and enforce the threshold in `coverage.ini`.
 
 Use `uv run --locked ruff format` for Python and
 `uv run --locked djlint --reformat templates` for HTML. Review the diff

@@ -35,8 +35,11 @@
         <div id="notification-app" class="dropdown d-none d-md-flex">
           <template v-if="showNotification">
             <a class="nav-link icon"
-               data-toggle="collapse"
+               data-bs-toggle="collapse"
                href="#notifications"
+               aria-label="Notifications"
+               aria-controls="notifications"
+               aria-expanded="false"
                style="height: 100%">
               <i class="fe fe-bell"></i>
               <span v-if="has_non_read_notification" class="nav-unread"></span>
@@ -72,10 +75,13 @@
                   <div class="small text-muted">[[notification.created_at]]</div>
                 </div>
                 <div v-if="!notification.read">
-                  <i class="fe fe-check"
-                     @click="markAsRead(notification)"
-                     data-toggle="tooltip"
-                     title="mark as read"></i>
+                  <button type="button"
+                          class="btn btn-link p-0"
+                          @click="markAsRead(notification)"
+                          aria-label="Mark as read"
+                          title="Mark as read">
+                    <i class="fe fe-check" aria-hidden="true"></i>
+                  </button>
                 </div>
               </div>
               <div class="text-center">
@@ -87,7 +93,7 @@
         {% if ZENDESK_ENABLED %}
 
           <div id="help-btn" class="dropdown nav-item align-items-center">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown">Help</a>
+            <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown">Help</a>
             <div class="dropdown-menu dropdown-menu-left dropdown-menu-arrow">
               <div class="dropdown-item">
                 <a href="https://simplelogin.io/docs/"
@@ -136,7 +142,7 @@
           </div>
         {% endif %}
         <div class="dropdown">
-          <a href="#" class="nav-link pr-0 leading-none" data-toggle="dropdown">
+          <a href="#" class="nav-link pr-0 leading-none" data-bs-toggle="dropdown">
             {% if current_user.profile_picture_id %}
 
               <span class="avatar"
@@ -149,7 +155,7 @@
               {% if current_user.in_trial() %}
 
                 <small class="text-success d-block mt-1"
-                       data-toggle="tooltip"
+                       data-bs-toggle="tooltip"
                        title="When you signed up, you have a free 7-day Premium trial. After that your account will automatically be downgraded to the Free plan. During the trial, the only limit is you can't create more than {{ MAX_NB_EMAIL_FREE_PLAN }} aliases.">
                   Premium expires {{ current_user.trial_end|dt }}
                   <i class="fe fe-info"></i>
@@ -175,8 +181,11 @@
       </div>
       <a href="#"
          class="header-toggler d-lg-none ml-3 ml-lg-0"
-         data-toggle="collapse"
-         data-target="#headerMenuCollapse">
+         data-bs-toggle="collapse"
+         aria-label="Toggle navigation"
+         aria-controls="headerMenuCollapse"
+         aria-expanded="false"
+         data-bs-target="#headerMenuCollapse">
         <span class="header-toggler-icon"></span>
       </a>
     </div>

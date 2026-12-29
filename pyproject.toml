@@ -3,7 +3,7 @@ name = "SimpleLogin"
 version = "0.1.0"
 description = "SimpleLogin partner API"
 authors = [{ name = "SimpleLogin", email = "dev@simplelogin.io" }]
-license = "MIT"
+license = "AGPL-3.0-only"
 repository = "https://github.com/simple-login/app"
 keywords = ["email", "alias", "privacy", "oauth2", "openid"]
 packages = [{ include = "app/" }, { include = "migrations/" }]
@@ -26,12 +26,12 @@ dependencies = [
   "blinker ~= 1.9.0",
   "arrow ~= 1.4.0",
   "Flask-WTF ~= 1.3.0",
-  "boto3 ~= 1.45.8",
+  "boto3 ~= 1.45.9",
   "Flask-Migrate ~= 4.1.0",
-  "flask_admin ~= 2.2.1",
+  "flask_admin ~= 2.2.2",
   # Required by the Flask-Admin SQLAlchemy adapter at import time.
   "Flask-SQLAlchemy ~= 3.1.1",
-  "flask-cors ~= 6.0.5",
+  "flask-cors ~= 6.1.0",
   "jwcrypto ~= 1.6.4",
   "yacron~=0.19.0",
   "flask-debugtoolbar ~= 0.16.0",
@@ -39,7 +39,7 @@ dependencies = [
   "pyopenssl ~= 26.5.1",
   "aiosmtpd ~= 1.4.6",
   "dnspython ~= 2.9.2",
-  "coloredlogs ~= 15.0.1",
+  "coloredlogs ~= 15.0.2",
   "pycryptodome ~= 4.8.1",
   "phpserialize ~= 1.3",
   "dkimpy ~= 1.1.8",
@@ -154,7 +154,7 @@ dev = [
   "pytest-cov ~= 7.1.0",
   "pre-commit ~= 4.7.0",
   "black ~= 26.12.0",
-  "djlint ~= 1.54.19",
+  "djlint ~= 1.55.1",
   "pylint ~= 4.2.1",
   "ruff ~= 0.17.8",
 ]

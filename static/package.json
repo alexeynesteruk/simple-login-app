@@ -10,20 +10,20 @@
     "email-alias"
   ],
   "author": "SimpleLogin",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "bugs": {
     "url": "https://github.com/simple-login/app/issues"
   },
   "homepage": "https://github.com/simple-login/app#readme",
   "dependencies": {
-    "@sentry/browser": "^11.29.0",
-    "bootstrap": "^4.6.2",
+    "@sentry/browser": "^11.30.0",
+    "bootstrap": "^5.3.9",
     "clipboard": "^2.0.11",
     "esbuild-wasm": "^0.28.2",
     "font-awesome": "^4.7.0",
     "htmx.org": "^2.0.11",
     "intro.js": "^8.8.0",
-    "jquery": "^3.8.0",
+    "jquery": "^4.1.0",
     "multiple-select": "^2.4.0",
     "parsleyjs": "^2.9.2",
     "qrious": "^4.0.2",

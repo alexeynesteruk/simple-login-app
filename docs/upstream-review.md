@@ -9,6 +9,12 @@ through `3e41a968` so future merges start from this sync.
 The fork had one branch and no open pull requests. Upstream had 78 branch
 heads and 65 open pull requests at review time.
 
+## December 29 follow-up
+
+The upstream default branch still pointed to `3e41a968`. The fork already
+contained that commit. The [maintenance changes](../CHANGELOG) leave the
+MySQL revision at `14fd8b2a0c73`.
+
 ## Included from upstream master
 
 | Change | Source | Fork behavior |
@@ -63,4 +69,4 @@ replacing services.
 - Configure writable, persistent `SAVE_UNSENT_DIR` storage shared by the handler and retry job, or use `UNSENT_EMAIL_STORAGE=s3` with working job processing. When SMTP handoff and retry storage both fail, the handler asks Postfix to retry with 421. A retry covers the entire envelope and can repeat a successful recipient's delivery.
 - Pending API logins using an old MFA key must restart after the upgrade. New MFA keys expire after five minutes. Existing API keys are unaffected.
 - Users should reload any open security-key prompts after upgrading. New challenges last two minutes. Stored credentials retain their existing format. New passwords over 72 normalized UTF-8 bytes use Werkzeug PBKDF2-SHA256. Existing bcrypt passwords remain valid. An older application image will not recognize newly stored PBKDF2 passwords.
-- Rebuild static assets with `npm ci` in `static/` with install scripts enabled. The install builds the browser Sentry bundle. Bootstrap 4 and jQuery 3 remain paired with the existing dashboard markup. A Bootstrap 5 migration requires updating the Tabler components and their data attributes.
+- Rebuild static assets with `npm ci` in `static/` with install scripts enabled. The install builds the browser Sentry bundle. The December 29 dashboard uses Bootstrap 5 JavaScript and jQuery 4. Rebuild the image with the matching templates, styles and scripts. Flask-Admin supplies its own Bootstrap 4 theme.

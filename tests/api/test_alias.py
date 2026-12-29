@@ -785,6 +785,8 @@ def test_toggle_does_not_enable_alias_in_trash(flask_client):
         {"note": ["not text"]},
         {"note": "😅" * 16384},
         {"pinned": "false"},
+        {"pinned": 1},
+        {"disable_pgp": 0.0},
         {"disable_pgp": None},
     ],
 )

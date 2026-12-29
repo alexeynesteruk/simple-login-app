@@ -10,11 +10,11 @@
         Directories
         <a class="ml-3 text-info"
            style="font-size: 12px"
-           data-toggle="collapse"
+           data-bs-toggle="collapse"
            href="#howtouse"
            role="button"
            aria-expanded="false"
-           aria-controls="collapseExample">
+           aria-controls="howtouse">
           How to use <i class="fe fe-chevrons-down"></i>
         </a>
       </h1>
@@ -71,7 +71,7 @@
                       {{ toggle_dir_form.directory_id(type="hidden", value=dir.id) }}
                       <label class="custom-switch cursor"
                              style="padding-left: 1rem"
-                             data-toggle="tooltip"
+                             data-bs-toggle="tooltip"
                              {% if dir.disabled %} title="Enable directory on-the-fly alias creation" {% else %} title="Disable directory on-the-fly alias creation" {% endif %}>
                         {{ toggle_dir_form.directory_enabled(class="custom-switch-input", checked=(not dir.disabled)) }}
                         <span class="custom-switch-indicator"></span>
@@ -90,7 +90,7 @@
                   <br />
                   <br />
                   <b>Mailboxes:</b> <i class="fe fe-info"
-                                       data-toggle="tooltip"
+                                       data-bs-toggle="tooltip"
                                        title="Aliases created with this directory are automatically owned by these mailboxes"></i>
                   <br />
                   {% set dir_mailboxes = dir.mailboxes %}

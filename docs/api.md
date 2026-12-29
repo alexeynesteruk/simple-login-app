@@ -7,7 +7,7 @@
 - [POST /api/auth/google](#post-apiauthgoogle) (deprecated)
 - [POST /api/auth/register](#post-apiauthregister): Register a new account.
 - [POST /api/auth/activate](#post-apiauthactivate): Activate new account.
-- [POST /api/auth/reactivate](##post-apiauthreactivate): Request a new activation code.
+- [POST /api/auth/reactivate](#post-apiauthreactivate): Request a new activation code.
 - [POST /api/auth/forgot_password](#post-apiauthforgot_password): Request reset password link.
 - [GET /api/user_info](#get-apiuser_info): Get user's information.
 - [PATCH /api/sudo](#patch-apisudo): Enable sudo mode.
@@ -66,30 +66,27 @@
 
 ---
 
-SimpleLogin current API clients are Chrome/Firefox/Safari extension and mobile (iOS/Android) app. These clients rely
-on `API Code` for authentication.
+The API permits cross-origin requests under `/api/`. Clients must still
+authenticate protected requests. The OpenID discovery and public key
+endpoints configure cross-origin access separately.
 
-Once the `Api Code` is obtained, either via user entering it (in Browser extension case) or by logging in (in Mobile
-case), the client includes the `api code` in `Authentication` header in almost all requests.
+Browser extensions and mobile apps send their API key in the
+`Authentication` header. Users can supply an existing key or obtain one
+through a supported sign-in flow. Protected endpoints return HTTP 401 for
+an invalid key.
 
-For some endpoints, the `hostname` should be passed in query string. `hostname` is the the URL hostname (
-cf https://en.wikipedia.org/wiki/URL), for ex if URL is http://www.example.com/index.html then the hostname
-is `www.example.com`. This information is important to know where an alias is used in order to suggest user the same
-alias if they want to create on alias on the same website in the future.
+Some endpoints use the `hostname` query parameter to suggest an existing
+alias for a site. For example, send `www.example.com` for a page at
+`https://www.example.com/index.html`.
 
-If error, the API returns 4** with body containing the error message, for example:
+Client errors return a 4xx response with an error message. For example,
+an empty JSON object can produce this response.
 
 ```json
 {
   "error": "request body cannot be empty"
 }
 ```
-
-The error message could be displayed to user as-is, for example for when user exceeds their alias quota. Some errors
-should be fixed during development however: for example error like `request body cannot be empty` is there to catch
-development error and should never be shown to user.
-
-All following endpoint return `401` status code if the API Key is incorrect.
 
 ### Account endpoints
 
@@ -618,7 +615,10 @@ If success, 200 with the list of activities, for example:
 
 #### PATCH /api/aliases/:alias_id
 
-Update alias info.
+Update an alias with PATCH or PUT. Send a JSON object with the fields to
+change. Notes are limited to 65,535 UTF-8 bytes and names to 128 characters.
+Use JSON `true` or `false` for flags. Numeric or string substitutes return
+HTTP 400.
 
 Input:
 
@@ -754,7 +754,6 @@ List of mailboxes. Each mailbox has id, email, default, creation_timestamp field
 }
 ```
 
-## Mailbox endpoints
 #### POST /api/mailboxes
 
 Create a new mailbox
@@ -926,7 +925,7 @@ Input:
 - `contact_id` in url.
 
 Output:
-If success, 200 along with the new alias status:
+HTTP 200 returns the new blocking state. A value of `false` allows forwarding for this contact.
 
 ```json
 {

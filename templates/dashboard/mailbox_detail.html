@@ -20,19 +20,13 @@
         {{ mailbox.email }}
         {% if mailbox.verified %}
 
-          <span class="cursor"
-                data-toggle="tooltip"
-                data-original-title="Mailbox Verified">✅</span>
+          <span class="cursor" data-bs-toggle="tooltip" title="Mailbox Verified">✅</span>
         {% else %}
-          <span class="cursor"
-                data-toggle="tooltip"
-                data-original-title="Mailbox Not Verified">🚫</span>
+          <span class="cursor" data-bs-toggle="tooltip" title="Mailbox Not Verified">🚫</span>
         {% endif %}
         {% if mailbox.pgp_enabled() %}
 
-          <span class="cursor"
-                data-toggle="tooltip"
-                data-original-title="PGP Enabled">🗝</span>
+          <span class="cursor" data-bs-toggle="tooltip" title="PGP Enabled">🗝</span>
         {% endif %}
       </h1>
       {% if mailbox.is_admin_disabled() %}
@@ -106,7 +100,7 @@
                     <input type="hidden" name="form-name" value="toggle-pgp">
                     <label class="custom-switch cursor"
                            style="padding-left: 1rem"
-                           data-toggle="tooltip"
+                           data-bs-toggle="tooltip"
                            {% if mailbox.disable_pgp %} title="Enable PGP" {% else %} title="Disable PGP" {% endif %}>
                       <input type="checkbox"
                              class="custom-switch-input"
@@ -195,10 +189,10 @@
                 Enforce SPF
                 <div class="small-text">
                   To avoid email-spoofing, SimpleLogin blocks email that
-                  <em data-toggle="tooltip"
+                  <em data-bs-toggle="tooltip"
                       title="Email that has your mailbox as envelope-sender address">seems</em> to come from your
                   mailbox
-                  but sent from <em data-toggle="tooltip"
+                  but sent from <em data-bs-toggle="tooltip"
                                     title="IP Address that is not known by your mailbox email service">unknown</em>
                   IP address.
                   <br />
@@ -206,7 +200,7 @@
                 </div>
               </div>
               <label class="custom-switch cursor mt-2 pl-0"
-                     data-toggle="tooltip"
+                     data-bs-toggle="tooltip"
                      {% if mailbox.force_spf %} title="Disable SPF enforcement" {% else %} title="Enable SPF enforcement" {% endif %}>
                 <input type="checkbox"
                        name="spf-status"

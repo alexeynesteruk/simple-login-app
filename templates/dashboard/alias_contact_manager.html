@@ -10,11 +10,11 @@
         {{ alias.email }} contacts
         <a class="ml-3 text-info"
            style="font-size: 12px"
-           data-toggle="collapse"
+           data-bs-toggle="collapse"
            href="#howtouse"
            role="button"
            aria-expanded="false"
-           aria-controls="collapseExample">
+           aria-controls="howtouse">
           How to use <i class="fe fe-chevrons-down"></i>
         </a>
       </h1>
@@ -116,18 +116,17 @@
               <span class="font-weight-bold">{{ contact.website_email }}</span>
               {% if contact.pgp_finger_print %}
 
-                <span class="cursor"
-                      data-toggle="tooltip"
-                      data-original-title="PGP Enabled">🗝</span>
+                <span class="cursor" data-bs-toggle="tooltip" title="PGP Enabled">🗝</span>
               {% endif %}
             </div>
             <div class="col text-right">
               <label class="custom-switch cursor"
-                     data-toggle="tooltip"
-                     {% if contact.block_forward %} title="Unblock sender - start receiving emails from this sender" {% else %} title="Block sender - stop receiving emails from this sender" {% endif %}
+                     data-bs-toggle="tooltip"
+                     title="Allow mail from this sender when switched on"
                      style="padding-left: 0px">
                 <input type="checkbox"
                        class="enable-disable-contact custom-switch-input"
+                       aria-label="Allow mail from {{ contact.website_email }}"
                        data-contact="{{ contact.id }}"
                        data-contact-email="{{ contact.website_email }}"
                        {{ "checked" if not contact.block_forward else "" }}>
@@ -139,11 +138,11 @@
             <span>
               <a href="{{ 'mailto:' + contact.website_send_to() }}"
                  target="_blank"
-                 data-toggle="tooltip"
+                 data-bs-toggle="tooltip"
                  title="You can click on this to open your email client. Or use the copy button 👉"
                  class="font-weight-bold">*************************</a>
               <span class="clipboard btn btn-sm btn-success copy-btn"
-                    data-toggle="tooltip"
+                    data-bs-toggle="tooltip"
                     title="Copy the reverse-alias to clipboard"
                     data-clipboard-text="{{ contact.website_send_to() }}">Copy reverse-alias</span>
             </span>
@@ -155,24 +154,24 @@
               {% if email_log.is_reply %}
 
                 <i class="fa fa-reply mr-2"
-                   data-toggle="tooltip"
+                   data-bs-toggle="tooltip"
                    title="Email reply/sent from alias"></i>
                 {{ email_log.created_at | dt }}
               {% elif email_log.bounced %}
                 <span class="text-danger">
                   <i class="fa fa-warning mr-2"
-                     data-toggle="tooltip"
+                     data-bs-toggle="tooltip"
                      title="Email bounced and cannot be forwarded to your mailbox"></i>
                   {{ email_log.created_at | dt }}
                 </span>
               {% elif email_log.blocked %}
                 <i class="fa fa-ban mr-2 text-danger"
-                   data-toggle="tooltip"
+                   data-bs-toggle="tooltip"
                    title="Email blocked"></i>
                 {{ email_log.created_at | dt }}
               {% else %}
                 <i class="fa fa-paper-plane mr-2"
-                   data-toggle="tooltip"
+                   data-bs-toggle="tooltip"
                    title="Email sent to alias"></i>
                 {{ email_log.created_at | dt }}
               {% endif %}
@@ -247,45 +246,6 @@
         }
       })
     });
-
-    $(".enable-disable-contact").change(async function () {
-      let contactID = $(this).data("contact");
-      let contactEmail = $(this).data("contact-email");
-
-      await blockContact(contactID, contactEmail);
-    })
-
-    async function blockContact(contactID, contactEmail) {
-      let oldValue;
-      try {
-        let res = await fetch(`/api/contacts/${contactID}/toggle`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-              '{{HEADER_ALLOW_API_COOKIES}}': 'allow'
-          }
-        });
-
-        if (res.ok) {
-          let json = await res.json();
-
-          if (json.block_forward) {
-            toastr.success(`${contactEmail} is blocked`);
-          } else {
-            toastr.success(`${contactEmail} is unblocked`);
-          }
-        } else {
-          toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-          // reset to the original value
-          oldValue = !$(this).prop("checked");
-          $(this).prop("checked", oldValue);
-        }
-      } catch (e) {
-        toastr.error("Sorry for the inconvenience! Could you refresh the page & retry please?", "Unknown Error");
-        // reset to the original value
-        oldValue = !$(this).prop("checked");
-        $(this).prop("checked", oldValue);
-      }
-    }
   </script>
+  <script src="/static/js/alias-switches.js?v={{ VERSION }}"></script>
 {% endblock %}

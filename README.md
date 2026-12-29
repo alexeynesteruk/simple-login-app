@@ -4,7 +4,7 @@
 
 ## Quick start
 
-**This fork runs on MySQL 8.4.** Build this checkout locally. The upstream Docker Hub image uses a different database.
+**This fork ships from `main` and runs on MySQL 8.4.** [Build an image from this checkout](docs/build-image.md). The upstream Docker Hub image uses a different database.
 
 - For development, [install dependencies](CONTRIBUTING.md#install-dependencies) and [run the app locally](CONTRIBUTING.md#run-the-code-locally).
 - For a fresh server, start with the [prerequisites](#prerequisites) below.
@@ -16,7 +16,7 @@
 **GitHub Actions is paused on this fork.** Run tests locally. Pushes and pull requests do not run hosted checks, and the `build-image` label does not publish a Docker image.
 
 The [guide index](docs/README.md) covers setup, mail delivery and upgrades.
-See the [changelog](CHANGELOG) for shipped changes and the
+See the [changelog](CHANGELOG) for pending changes and deployed releases. Use the
 [release checks](docs/fork-and-deployment.md#service-checks) to identify
 the running build. The [code map](docs/code-structure.md) and
 [test instructions](CONTRIBUTING.md#run-tests) cover local development.
@@ -56,11 +56,13 @@ SimpleLogin roadmap is at https://github.com/simple-login/app/projects/1 and our
 
 ### Prerequisites
 
-- a Linux server (either a VM or dedicated server). This doc shows the setup for Ubuntu 18.04 LTS but the steps could be adapted for other popular Linux distributions. As most of components run as Docker container and Docker can be a bit heavy, having at least 2 GB of RAM is recommended. The server needs to have the port 25 (email), 80, 443 (for the webapp), 22 (so you can ssh into it) open.
-
-- a domain that you can config the DNS. It could be a sub-domain. In the rest of the doc, let's say it's `mydomain.com` for the email and `app.mydomain.com` for SimpleLogin webapp. Please make sure to replace these values by your domain name whenever they appear in the doc. A trick we use is to download this README file on your computer and replace all `mydomain.com` occurrences by your domain.
-
-Except for the DNS setup that is usually done on your domain registrar interface, all the below steps are to be done on your server. The commands are to run with `bash` (or any bash-compatible shell like `zsh`) being the shell. If you use other shells like `fish`, please make sure to adapt the commands.
+- Use a supported Linux server with at least 2 GB of RAM. These examples
+  use Ubuntu, Bash and Docker. Allow inbound SMTP on port 25 and HTTP and
+  HTTPS on ports 80 and 443. Restrict SSH to trusted administrators.
+- Choose a domain whose DNS records you control. Replace `mydomain.com`
+  for email and `app.mydomain.com` for the web app with your own names.
+- Run the setup commands on the server. Keep runtime files private and
+  out of Git. Use a clean archive for the Docker build.
 
 ### Some utility packages
 
@@ -267,15 +269,11 @@ For more information on DMARC, please consult https://tools.ietf.org/html/rfc748
 
 ### Docker
 
-Now the boring DNS stuffs are done, let's do something more fun!
-
-If you don't already have Docker installed on your server, please follow the steps on [Docker CE for Ubuntu](https://docs.docker.com/v17.12/install/linux/docker-ce/ubuntu/) to install Docker.
-
-You can also install Docker using the [docker-install](https://github.com/docker/docker-install) script which is
-
-```bash
-curl -fsSL https://get.docker.com | sh
-```
+Install Docker Engine with the [Ubuntu installation guide](https://docs.docker.com/engine/install/ubuntu/).
+Verify that the account running the commands below can use Docker.
+Follow the [local image build](docs/build-image.md) to create
+`simplelogin/app:local`. Keep the same working directory for all the
+volume mounts below.
 
 ### Prepare the Docker network
 
@@ -290,13 +288,6 @@ sudo docker network create -d bridge \
 ```
 
 ### MySQL
-
-Build the fork from this repository root before creating configuration files.
-Use a separate working directory for deployment data and secrets.
-
-```bash
-docker build -t simplelogin/app:local .
-```
 
 For a fresh local MySQL instance, replace the example credentials. Keep the
 data directory separate from any previous PostgreSQL installation. Managed

@@ -10,11 +10,11 @@
         Mailboxes
         <a class="ml-3 text-info"
            style="font-size: 12px"
-           data-toggle="collapse"
+           data-bs-toggle="collapse"
            href="#howtouse"
            role="button"
            aria-expanded="false"
-           aria-controls="collapseExample">
+           aria-controls="howtouse">
           How to use <i class="fe fe-chevrons-down"></i>
         </a>
       </h1>
@@ -51,29 +51,23 @@
                   {% if mailbox.is_admin_disabled() %}
 
                     <span class="badge badge-danger"
-                          data-toggle="tooltip"
-                          data-original-title="This mailbox has been disabled by administrators">Disabled by admin</span>
+                          data-bs-toggle="tooltip"
+                          title="This mailbox has been disabled by administrators">Disabled by admin</span>
                   {% endif %}
                   {% if mailbox.verified %}
 
-                    <span class="cursor"
-                          data-toggle="tooltip"
-                          data-original-title="Mailbox Verified">✅</span>
+                    <span class="cursor" data-bs-toggle="tooltip" title="Mailbox Verified">✅</span>
                   {% else %}
-                    <span class="cursor"
-                          data-toggle="tooltip"
-                          data-original-title="Mailbox Not Verified">🚫</span>
+                    <span class="cursor" data-bs-toggle="tooltip" title="Mailbox Not Verified">🚫</span>
                   {% endif %}
                   {% if mailbox.pgp_enabled() %}
 
-                    <span class="cursor"
-                          data-toggle="tooltip"
-                          data-original-title="PGP Enabled">🗝</span>
+                    <span class="cursor" data-bs-toggle="tooltip" title="PGP Enabled">🗝</span>
                   {% endif %}
                   {% if mailbox.id == current_user.default_mailbox_id %}
 
                     <div class="badge badge-primary float-right"
-                         data-toggle="tooltip"
+                         data-bs-toggle="tooltip"
                          title="When a new random alias is created, it belongs to the default mailbox">
                       Default Mailbox
                     </div>

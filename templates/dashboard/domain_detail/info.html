@@ -13,7 +13,7 @@
       {{ csrf_form.csrf_token }}
       <input type="hidden" name="form-name" value="switch-catch-all">
       <label class="custom-switch cursor mt-2 pl-0"
-             data-toggle="tooltip"
+             data-bs-toggle="tooltip"
              {% if custom_domain.catch_all %} title="Disable catch-all" {% else %} title="Enable catch-all" {% endif %}>
         <input type="checkbox"
                class="custom-switch-input"
@@ -103,7 +103,7 @@
              name="form-name"
              value="switch-random-prefix-generation">
       <label class="custom-switch cursor mt-2 pl-0"
-             data-toggle="tooltip"
+             data-bs-toggle="tooltip"
              {% if custom_domain.random_prefix_generation %} title="Disable random prefix generation" {% else %} title="Enable random prefix generation" {% endif %}>
         <input type="checkbox"
                class="custom-switch-input"

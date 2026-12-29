@@ -19,11 +19,11 @@
 
 
       {#CSS to change collapse button display from https://stackoverflow.com/a/31967516/1428034#}
-      [data-toggle="collapse"].collapsed .if-not-collapsed {
+      [data-bs-toggle="collapse"].collapsed .if-not-collapsed {
           display: none;
       }
 
-      [data-toggle="collapse"]:not(.collapsed) .if-collapsed {
+      [data-bs-toggle="collapse"]:not(.collapsed) .if-collapsed {
           display: none;
       }
 
@@ -96,14 +96,14 @@
          role="tablist">
       <a class="btn btn-outline-primary flex-grow-0 px-8 py-2"
          id="monthly-plan-tab"
-         data-toggle="tab"
+         data-bs-toggle="tab"
          href="#monthly-plan"
          role="tab"
          aria-controls="monthly-plan"
          aria-selected="false">Monthly</a>
       <a class="btn btn-outline-primary flex-grow-0 px-8 py-2 position-relative active"
          id="yearly-plan-tab"
-         data-toggle="tab"
+         data-bs-toggle="tab"
          href="#yearly-plan"
          role="tab"
          aria-controls="yearly-plan"
@@ -405,8 +405,8 @@
                id="pricing-faq-question-payment-methods">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-payment-methods"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-payment-methods"
                       aria-controls="pricing-faq-answer-payment-methods"
                       aria-expanded="false">
                 <span class="text-start">Which payment methods (credit cards, PayPal, cryptocurrencies...) do you support?</span>
@@ -422,7 +422,7 @@
           <div id="pricing-faq-answer-payment-methods"
                class="collapse"
                aria-labelledby="pricing-faq-question-payment-methods"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 We use <a href="https://paddle.com" target="_blank" rel="noopener noreferrer">Paddle <i class="fe fe-external-link"></i></a> by default for handling payments via credit cards and PayPal. Paddle currently supports the following payment methods:
@@ -449,8 +449,8 @@
                id="pricing-faq-question-coupon">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-coupon"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-coupon"
                       aria-controls="pricing-faq-answer-coupon"
                       aria-expanded="false">
                 <span class="text-start">Where can I redeem / buy a coupon?</span>
@@ -466,7 +466,7 @@
           <div id="pricing-faq-answer-coupon"
                class="collapse"
                aria-labelledby="pricing-faq-question-coupon"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 To redeem or buy a coupon, please go to the
@@ -480,8 +480,8 @@
                id="pricing-faq-question-aliases-sub-stopped">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-aliases-sub-stopped"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-aliases-sub-stopped"
                       aria-controls="pricing-faq-answer-aliases-sub-stopped"
                       aria-expanded="false">
                 <span class="text-start">What happens to my aliases when I stop the subscription?</span>
@@ -497,7 +497,7 @@
           <div id="pricing-faq-answer-aliases-sub-stopped"
                class="collapse"
                aria-labelledby="pricing-faq-question-aliases-sub-stopped"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 When your subscription ends, all aliases you created continue working normally, both on receiving and
@@ -522,8 +522,8 @@
                id="pricing-faq-question-aliases-max">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-aliases-max"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-aliases-max"
                       aria-controls="pricing-faq-answer-aliases-max"
                       aria-expanded="false">
                 <span class="text-start">What happens when I reach the maximum number of alias in free plan?</span>
@@ -539,7 +539,7 @@
           <div id="pricing-faq-answer-aliases-max"
                class="collapse"
                aria-labelledby="pricing-faq-question-aliases-max"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 If you are in the free plan, you cannot create new aliases when you reach the maximum number of aliases
@@ -555,8 +555,8 @@
                id="pricing-faq-question-discounts">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-discounts"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-discounts"
                       aria-controls="pricing-faq-answer-discounts"
                       aria-expanded="false">
                 <span class="text-start">Do you offer discounts?</span>
@@ -572,7 +572,7 @@
           <div id="pricing-faq-answer-discounts"
                class="collapse"
                aria-labelledby="pricing-faq-question-discounts"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>We offer important discounts or free premium for:</p>
               <ul>
@@ -595,8 +595,8 @@
                id="pricing-faq-question-refund">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-refund"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-refund"
                       aria-controls="pricing-faq-answer-refund"
                       aria-expanded="false">
                 <span class="text-start">Do you have a refund policy?</span>
@@ -612,7 +612,7 @@
           <div id="pricing-faq-answer-refund"
                class="collapse"
                aria-labelledby="pricing-faq-question-refund"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>No we don't have a refund policy because SimpleLogin has a trial period where you can try all premium features.</p>
             </div>
@@ -623,8 +623,8 @@
                id="pricing-faq-question-family">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-family"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-family"
                       aria-controls="pricing-faq-answer-family"
                       aria-expanded="false">
                 <span class="text-start">Do you have a family plan?</span>
@@ -640,7 +640,7 @@
           <div id="pricing-faq-answer-family"
                class="collapse"
                aria-labelledby="pricing-faq-question-family"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 No we don't have a family plan but offer 30% reduction for additional subscriptions. Please contact us at <a href="mailto:simplelogin@support.proton.me" target="_blank">simplelogin@support.proton.me</a> for more information.
@@ -653,8 +653,8 @@
                id="pricing-faq-question-other-ways">
             <h5 class="mb-0 w-100">
               <button class="btn btn-link btn-block d-flex justify-content-between card-btn p-4 collapsed text-decoration-none"
-                      data-toggle="collapse"
-                      data-target="#pricing-faq-answer-other-ways"
+                      data-bs-toggle="collapse"
+                      data-bs-target="#pricing-faq-answer-other-ways"
                       aria-controls="pricing-faq-answer-other-ways"
                       aria-expanded="false">
                 <span class="text-start">Are there other ways to buy SimpleLogin subscriptions?</span>
@@ -670,7 +670,7 @@
           <div id="pricing-faq-answer-other-ways"
                class="collapse"
                aria-labelledby="pricing-faq-question-other-ways"
-               data-parent="#pricing-faq">
+               data-bs-parent="#pricing-faq">
             <div class="card-body">
               <p>
                 Yes you can also buy SimpleLogin subscription coupon via

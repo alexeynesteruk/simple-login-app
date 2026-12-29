@@ -20,7 +20,7 @@ def alias_input_error(data: object) -> str | None:
             return f"Name can't be longer than {Alias.name.type.length} characters"
 
     for flag in ("disable_pgp", "pinned"):
-        if flag in data and data[flag] not in (True, False):
+        if flag in data and not isinstance(data[flag], bool):
             return f"{flag} must be a boolean"
     return None
 
